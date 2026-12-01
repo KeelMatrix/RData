@@ -1,0 +1,5 @@
+* text=auto eol=lf
+*.rds binary
+*.rda binary
+*.png binary
+*.gz binary

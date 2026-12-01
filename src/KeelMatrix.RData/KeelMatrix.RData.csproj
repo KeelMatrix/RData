@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net8.0;netstandard2.0</TargetFrameworks>
+    <IsPackable>true</IsPackable>
+    <PackageId>KeelMatrix.RData</PackageId>
+    <Authors>KeelMatrix</Authors>
+    <Copyright>Copyright (c) 2026 KeelMatrix</Copyright>
+    <Description>Read supported RDS and RData datasets into typed .NET values without installing R.</Description>
+    <PackageTags>keelmatrix-public-product;keelmatrix-primary;dotnet;rdata;rds;r-statistics;dataframe</PackageTags>
+    <RepositoryUrl>https://github.com/KeelMatrix/RData</RepositoryUrl>
+    <PackageProjectUrl>https://github.com/KeelMatrix/RData</PackageProjectUrl>
+    <RepositoryType>git</RepositoryType>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageIcon Condition="Exists('../../icon.png')">icon.png</PackageIcon>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="SharpZipLib" />
+    <PackageReference Include="KeelMatrix.Telemetry" />
+    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
+    <None Include="../../icon.png" Pack="true" PackagePath="/" Condition="Exists('../../icon.png')" />
+    <None Remove="README.md" />
+    <None Include="README.md" Pack="true" PackagePath="/" />
+    <None Include="../../LICENSE;../../PRIVACY.md;../../SECURITY.md;../../THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="/" />
+    <InternalsVisibleTo Include="KeelMatrix.RData.Tests" />
+  </ItemGroup>
+</Project>

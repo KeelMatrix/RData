@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/KeelMatrix.RData/KeelMatrix.RData.csproj" />
+  <Project Path="tests/KeelMatrix.RData.Tests/KeelMatrix.RData.Tests.csproj" />
+</Solution>

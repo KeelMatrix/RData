@@ -1,0 +1,6 @@
+R version 4.6.2 (2026-10-29)
+objects observations|grid|flags|labels|categories|calendar|instants|empty|empty_grid|rows|explicit|seq_down
+double-words 3ff00000000000007ff00000000007a27ff8000000000000
+factor-codes 3|NA|1
+grid-column-major 1|NA|-2|4|5|6
+seq-down 5|4|3|2|1
