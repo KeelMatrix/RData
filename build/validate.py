@@ -2,10 +2,12 @@
 import argparse
 import json
 import os
+from pathlib import Path
 import subprocess
 import sys
 
 from consumer import smoke
+from test_archives import archive_regressions
 from package_checks import ROOT, PACKAGE, check_tag, ignore_coverage, inspect_archives, output, project_metadata, require
 
 
@@ -16,13 +18,20 @@ def run(*command):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--release-tag")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--release-tag")
+    mode.add_argument("--pre-tag")
+    mode.add_argument("--inspect-packages", type=Path)
     args = parser.parse_args()
     os.environ.update(KEELMATRIX_NO_TELEMETRY="1", DOTNET_CLI_TELEMETRY_OPTOUT="1")
     sha = output("git", "rev-parse", "HEAD")
     props = project_metadata()
+    if args.inspect_packages is not None:
+        inspect_archives(args.inspect_packages.resolve(), props, sha)
+        return
+    if args.release_tag or args.pre_tag:
+        check_tag(args.release_tag or args.pre_tag, props["PackageVersion"], (ROOT / "CHANGELOG.md").read_text())
     if args.release_tag:
-        check_tag(args.release_tag, props["PackageVersion"], (ROOT / "CHANGELOG.md").read_text())
         require(output("git", "rev-list", "-n", "1", args.release_tag) == sha, "Release tag does not point to HEAD")
     ignore_coverage(ROOT)
     run(sys.executable, str(ROOT / "build" / "test_package_checks.py"))
@@ -37,7 +46,8 @@ def main():
     feed = ROOT / "artifacts" / "packages"
     feed.mkdir(parents=True, exist_ok=True)
     run("dotnet", "pack", "src/" + PACKAGE, "-c", "Release", "--no-build", "--no-restore", "-o", str(feed))
-    inspect_archives(feed, props, sha, bool(args.release_tag))
+    inspect_archives(feed, props, sha, bool(args.release_tag or args.pre_tag))
+    archive_regressions(feed, props, sha)
     smoke(feed, props["PackageVersion"], sha)
 
 

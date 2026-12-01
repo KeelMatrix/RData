@@ -45,6 +45,23 @@ class MetadataTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check_tag(tag, "0.1.0", text)
 
+    def test_first_release_notes(self):
+        tag, version = "v0.1.0", "0.1.0"
+        heading = "## [0.1.0] - 2026-01-01"
+        notes = heading + "\n\n### Added\n\n- Read vectors.\n"
+        for marker in ("not yet published", "unreleased", "planned", "TBD", "not yet released", "now",
+                       "no longer", "previously", "formerly", "used to", "fixed", "fixes", "corrected",
+                       "resolved", "addressed", "this removes", "this fixes", "changed from"):
+            with self.subTest(marker=marker), self.assertRaises(ValueError):
+                check_tag(tag, version, notes.replace("Read vectors.", marker.upper() + " read vectors."))
+        for bad in (notes.replace("### Added", "### Fixed"), notes.replace("### Added", ""),
+                    notes + "\n### Changed\n- Other.\n", notes + "\n" + heading,
+                    notes + "\n## [0.1.0] - Planned", notes + "\n## [0.1.0]",
+                    notes.replace("2026-01-01", "9999-01-01"), notes.replace("- Read vectors.", "")):
+            with self.subTest(text=bad), self.assertRaises(ValueError):
+                check_tag(tag, version, bad)
+        check_tag("v0.1.1", "0.1.1", "## [0.1.1] - 2026-01-02\n### Fixed\n- Corrected labels.\n" + notes)
+
     def test_missing_ide_ignore_fails(self):
         with tempfile.TemporaryDirectory() as scratch:
             root = Path(scratch)

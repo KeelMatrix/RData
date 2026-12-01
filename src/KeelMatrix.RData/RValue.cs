@@ -83,7 +83,7 @@ public sealed class RFactorVector : RVector
     internal RFactorVector(RIntegerVector codes, string?[] levels, bool ordered) : base(codes.Length, codes.Names)
     {
         this.codes = codes;
-        Levels = Array.AsReadOnly(levels);
+        Levels = new OwnedList<string?>(levels);
         IsOrdered = ordered;
     }
     /// <summary>Gets the one-based code, or null for a missing code.</summary>
@@ -99,18 +99,18 @@ public sealed class RFactorVector : RVector
 /// <summary>A Date or POSIXct vector retaining its original numeric representation.</summary>
 public sealed class RTemporalVector : RVector
 {
-    internal RTemporalVector(RVector storage, string?[] classes, string?[]? zone) : base(storage.Length, storage.Names)
+    internal RTemporalVector(RVector storage, string[] classes, string[]? zone) : base(storage.Length, storage.Names)
     {
         Storage = storage;
-        Classes = Array.AsReadOnly(classes);
-        TimeZone = zone is null ? null : Array.AsReadOnly(zone);
+        Classes = new OwnedList<string>(classes);
+        TimeZone = zone is null ? null : new OwnedList<string>(zone);
     }
     /// <summary>Gets the raw integer or double storage.</summary>
     public RVector Storage { get; }
     /// <summary>Gets the exact R class vector.</summary>
-    public IReadOnlyList<string?> Classes { get; }
+    public IReadOnlyList<string> Classes { get; }
     /// <summary>Gets the original tzone attribute when present.</summary>
-    public IReadOnlyList<string?>? TimeZone { get; }
+    public IReadOnlyList<string>? TimeZone { get; }
     /// <inheritdoc/>
     public override bool IsMissing(int index) => Storage.IsMissing(index);
 }

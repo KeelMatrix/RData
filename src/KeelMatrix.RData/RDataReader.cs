@@ -1,4 +1,3 @@
-using ICSharpCode.SharpZipLib.GZip;
 using System.Runtime.ExceptionServices;
 using KeelMatrix.Telemetry;
 
@@ -11,10 +10,32 @@ public static class RDataReader
     private static readonly RDataReadOptions Defaults = new();
 
     /// <summary>Reads one data-only RDS value. Leaves input open, including on failure.</summary>
+    /// <param name="input">A readable, finite stream at the start of the file. The caller retains ownership.</param>
+    /// <param name="options">Optional lower ceilings. Defaults are 256 MiB input, 512 MiB decoded, 16,777,216 elements,
+    /// 1,000,000 nodes, depth 64, 1 MiB per string, 64 MiB of strings and 32 attributes per object.</param>
+    /// <param name="cancellationToken">Checked before reading and during decoding. A blocking stream read must return first.</param>
+    /// <remarks>A completed non-NULL value is eligible for best-effort shared activation and heartbeat signals.
+    /// Set KEELMATRIX_NO_TELEMETRY=1 to opt out.</remarks>
+    /// <exception cref="RDataException">Unsupported or malformed data, extra decoded data or a named resource limit.</exception>
+    /// <exception cref="ArgumentNullException">The input is null.</exception>
+    /// <exception cref="ArgumentException">The input is unreadable.</exception>
+    /// <exception cref="OperationCanceledException">Cancellation was requested.</exception>
+    /// <exception cref="IOException">The caller's stream reported an I/O error.</exception>
     public static RValue ReadRds(Stream input, RDataReadOptions? options = null, CancellationToken cancellationToken = default) =>
         (RValue)Read(input, options, cancellationToken, false, Signal);
 
     /// <summary>Reads all named bindings from one RData workspace. Leaves input open.</summary>
+    /// <param name="input">A readable, finite stream at the start of the file. The caller retains ownership.</param>
+    /// <param name="options">Optional lower ceilings. Defaults are 256 MiB input, 512 MiB decoded, 16,777,216 elements,
+    /// 1,000,000 nodes, depth 64, 1 MiB per string, 64 MiB of strings and 32 attributes per object.</param>
+    /// <param name="cancellationToken">Checked before reading and during decoding. A blocking stream read must return first.</param>
+    /// <remarks>A completed nonempty workspace is eligible for best-effort shared activation and heartbeat signals.
+    /// Set KEELMATRIX_NO_TELEMETRY=1 to opt out.</remarks>
+    /// <exception cref="RDataException">Unsupported or malformed data, extra decoded data or a named resource limit.</exception>
+    /// <exception cref="ArgumentNullException">The input is null.</exception>
+    /// <exception cref="ArgumentException">The input is unreadable.</exception>
+    /// <exception cref="OperationCanceledException">Cancellation was requested.</exception>
+    /// <exception cref="IOException">The caller's stream reported an I/O error.</exception>
     public static RDataDocument ReadRData(Stream input, RDataReadOptions? options = null, CancellationToken cancellationToken = default) =>
         (RDataDocument)Read(input, options, cancellationToken, true, Signal);
 
@@ -36,11 +57,12 @@ public static class RDataReader
         try
         {
             bool compressed = source.PeekGzip();
-            using var gzip = compressed ? new GZipInputStream(source) { IsStreamOwner = false } : null;
+            using var gzip = compressed ? new GzipMembers(source) { IsStreamOwner = false } : null;
             reader = new Xdr((Stream?)gzip ?? source, options, token, compressed);
             var parser = new Parser(reader, options, token);
             parser.Header(workspace);
             object result = workspace ? parser.Workspace() : parser.Value();
+            reader.Type = null;
             reader.Finish();
             token.ThrowIfCancellationRequested();
             if (result is not RNull && !(result is RDataDocument document && document.Objects.Count == 0))
@@ -53,7 +75,7 @@ public static class RDataReader
         }
         catch (RDataException e) when (!e.DecodedOffset.HasValue && reader != null)
         {
-            throw reader.Error(e.Error, e.TypeIdentifier);
+            throw e.Limit is null ? reader.Error(e.Error, e.TypeIdentifier) : reader.Limit(e.Limit, e.TypeIdentifier);
         }
         catch (CallerEndOfStream e)
         {
@@ -62,7 +84,7 @@ public static class RDataReader
         }
         catch (Exception e) when (e is ICSharpCode.SharpZipLib.SharpZipBaseException or EndOfStreamException)
         {
-            throw new RDataException(RDataError.InvalidFormat, reader?.Offset);
+            throw new RDataException(RDataError.InvalidFormat, reader?.Offset, reader?.Type);
         }
     }
 }
@@ -95,7 +117,7 @@ internal sealed class InputStream(Stream input, int limit, CancellationToken tok
         int read;
         try { read = input.Read(buffer, offset, Math.Min(length, Math.Min(8192, limit - count + 1))); }
         catch (EndOfStreamException e) { throw new CallerEndOfStream(e); }
-        if (read > limit - count) throw new RDataException(RDataError.LimitExceeded);
+        if (read > limit - count) throw new RDataException(RDataError.LimitExceeded, limit: nameof(RDataReadOptions.MaxInputBytes));
         count += read;
         token.ThrowIfCancellationRequested();
         return read;

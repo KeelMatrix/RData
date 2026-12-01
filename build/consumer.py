@@ -43,9 +43,13 @@ def smoke(feed, version, sha):
     <PackageReference Include="{PACKAGE}" Version="[{version}]"/>
   </ItemGroup></Project>""", encoding="utf-8")
                 (app / "Program.cs").write_text("using System.Reflection;\nusing System.Runtime.Versioning;\n" + examples[0] +
-                    '\nvar a = typeof(RDataReader).Assembly;\nConsole.WriteLine(a.GetCustomAttribute<TargetFrameworkAttribute>()!.FrameworkName);'
+                    '\nConsumerChecks.Run();\nvar a = typeof(RDataReader).Assembly;\nConsole.WriteLine(a.GetCustomAttribute<TargetFrameworkAttribute>()!.FrameworkName);'
                     '\nConsole.WriteLine(a.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion);',
                     encoding="utf-8")
+                shutil.copyfile(ROOT / "build" / "ConsumerChecks.cs", app / "ConsumerChecks.cs")
+                fixtures = ROOT / "tests" / "KeelMatrix.RData.Tests" / "Fixtures"
+                shutil.copyfile(fixtures / "workspace-v3-plain.rda", app / "workspace.rda")
+                shutil.copyfile(fixtures / "metadata.rda", app / "metadata.rda")
                 shutil.copyfile(ROOT / "tests" / "KeelMatrix.RData.Tests" / "Fixtures" / "observations-v3-gzip.rds",
                                 app / "observations.rds")
                 subprocess.run(["dotnet", "restore", "--configfile", str(root / "NuGet.config"), "--no-http-cache"], cwd=app, env=env, check=True)

@@ -1,1 +1,84 @@
 #nullable enable
+abstract KeelMatrix.RData.RVector.IsMissing(int index) -> bool
+KeelMatrix.RData.RColumn
+KeelMatrix.RData.RColumn.Name.get -> string!
+KeelMatrix.RData.RColumn.Value.get -> KeelMatrix.RData.RVector!
+KeelMatrix.RData.RCompactRowNames
+KeelMatrix.RData.RCompactRowNames.IsAutomatic.get -> bool
+KeelMatrix.RData.RDataDocument
+KeelMatrix.RData.RDataDocument.GetObject(string! name) -> KeelMatrix.RData.RNamedObject!
+KeelMatrix.RData.RDataDocument.Objects.get -> System.Collections.Generic.IReadOnlyList<KeelMatrix.RData.RNamedObject!>!
+KeelMatrix.RData.RDataError
+KeelMatrix.RData.RDataError.InvalidFormat = 0 -> KeelMatrix.RData.RDataError
+KeelMatrix.RData.RDataError.InvalidReference = 5 -> KeelMatrix.RData.RDataError
+KeelMatrix.RData.RDataError.LimitExceeded = 6 -> KeelMatrix.RData.RDataError
+KeelMatrix.RData.RDataError.TrailingDecodedData = 7 -> KeelMatrix.RData.RDataError
+KeelMatrix.RData.RDataError.UnsupportedClass = 3 -> KeelMatrix.RData.RDataError
+KeelMatrix.RData.RDataError.UnsupportedEncoding = 4 -> KeelMatrix.RData.RDataError
+KeelMatrix.RData.RDataError.UnsupportedFormat = 1 -> KeelMatrix.RData.RDataError
+KeelMatrix.RData.RDataError.UnsupportedType = 2 -> KeelMatrix.RData.RDataError
+KeelMatrix.RData.RDataException
+KeelMatrix.RData.RDataException.DecodedOffset.get -> long?
+KeelMatrix.RData.RDataException.Error.get -> KeelMatrix.RData.RDataError
+KeelMatrix.RData.RDataException.TypeIdentifier.get -> int?
+KeelMatrix.RData.RDataFrame
+KeelMatrix.RData.RDataFrame.Columns.get -> System.Collections.Generic.IReadOnlyList<KeelMatrix.RData.RColumn!>!
+KeelMatrix.RData.RDataFrame.GetColumn(string! name) -> KeelMatrix.RData.RColumn!
+KeelMatrix.RData.RDataFrame.RowCount.get -> int
+KeelMatrix.RData.RDataFrame.RowNames.get -> KeelMatrix.RData.RRowNames!
+KeelMatrix.RData.RDataReader
+KeelMatrix.RData.RDataReadOptions
+KeelMatrix.RData.RDataReadOptions.MaxAttributes.get -> int
+KeelMatrix.RData.RDataReadOptions.MaxDecodedBytes.get -> int
+KeelMatrix.RData.RDataReadOptions.MaxDepth.get -> int
+KeelMatrix.RData.RDataReadOptions.MaxInputBytes.get -> int
+KeelMatrix.RData.RDataReadOptions.MaxNodes.get -> int
+KeelMatrix.RData.RDataReadOptions.MaxStringBytes.get -> int
+KeelMatrix.RData.RDataReadOptions.MaxTotalStringBytes.get -> int
+KeelMatrix.RData.RDataReadOptions.MaxVectorElements.get -> int
+KeelMatrix.RData.RDataReadOptions.RDataReadOptions(int maxInputBytes = 268435456, int maxDecodedBytes = 536870912, int maxVectorElements = 16777216, int maxNodes = 1000000, int maxDepth = 64, int maxStringBytes = 1048576, int maxTotalStringBytes = 67108864, int maxAttributes = 32) -> void
+KeelMatrix.RData.RDoubleVector
+KeelMatrix.RData.RDoubleVector.GetRawBits(int index) -> ulong
+KeelMatrix.RData.RDoubleVector.this[int index].get -> double
+KeelMatrix.RData.RFactorVector
+KeelMatrix.RData.RFactorVector.IsOrdered.get -> bool
+KeelMatrix.RData.RFactorVector.Levels.get -> System.Collections.Generic.IReadOnlyList<string?>!
+KeelMatrix.RData.RFactorVector.this[int index].get -> int?
+KeelMatrix.RData.RIntegerRowNames
+KeelMatrix.RData.RIntegerRowNames.Labels.get -> System.Collections.Generic.IReadOnlyList<int>!
+KeelMatrix.RData.RIntegerVector
+KeelMatrix.RData.RIntegerVector.this[int index].get -> int?
+KeelMatrix.RData.RLogicalVector
+KeelMatrix.RData.RLogicalVector.this[int index].get -> bool?
+KeelMatrix.RData.RMatrix
+KeelMatrix.RData.RMatrix.AxisNames.get -> System.Collections.Generic.IReadOnlyList<string?>?
+KeelMatrix.RData.RMatrix.ColumnCount.get -> int
+KeelMatrix.RData.RMatrix.DimensionNames.get -> System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<string?>?>?
+KeelMatrix.RData.RMatrix.RowCount.get -> int
+KeelMatrix.RData.RMatrix.Values.get -> KeelMatrix.RData.RVector!
+KeelMatrix.RData.RNamedObject
+KeelMatrix.RData.RNamedObject.Name.get -> string!
+KeelMatrix.RData.RNamedObject.Value.get -> KeelMatrix.RData.RValue!
+KeelMatrix.RData.RNull
+KeelMatrix.RData.RRowNames
+KeelMatrix.RData.RRowNames.Count.get -> int
+KeelMatrix.RData.RStringRowNames
+KeelMatrix.RData.RStringRowNames.Labels.get -> System.Collections.Generic.IReadOnlyList<string!>!
+KeelMatrix.RData.RStringVector
+KeelMatrix.RData.RStringVector.this[int index].get -> string?
+KeelMatrix.RData.RTemporalVector
+KeelMatrix.RData.RTemporalVector.Classes.get -> System.Collections.Generic.IReadOnlyList<string!>!
+KeelMatrix.RData.RTemporalVector.Storage.get -> KeelMatrix.RData.RVector!
+KeelMatrix.RData.RTemporalVector.TimeZone.get -> System.Collections.Generic.IReadOnlyList<string!>?
+KeelMatrix.RData.RValue
+KeelMatrix.RData.RVector
+KeelMatrix.RData.RVector.Length.get -> int
+KeelMatrix.RData.RVector.Names.get -> System.Collections.Generic.IReadOnlyList<string?>?
+override KeelMatrix.RData.RDoubleVector.IsMissing(int index) -> bool
+override KeelMatrix.RData.RFactorVector.IsMissing(int index) -> bool
+override KeelMatrix.RData.RIntegerVector.IsMissing(int index) -> bool
+override KeelMatrix.RData.RLogicalVector.IsMissing(int index) -> bool
+override KeelMatrix.RData.RStringVector.IsMissing(int index) -> bool
+override KeelMatrix.RData.RTemporalVector.IsMissing(int index) -> bool
+static KeelMatrix.RData.RDataReader.ReadRData(System.IO.Stream! input, KeelMatrix.RData.RDataReadOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> KeelMatrix.RData.RDataDocument!
+static KeelMatrix.RData.RDataReader.ReadRds(System.IO.Stream! input, KeelMatrix.RData.RDataReadOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> KeelMatrix.RData.RValue!

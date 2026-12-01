@@ -11,10 +11,19 @@ public class BoundaryTests
         byte[] file = Rds(Attr(Ints(1), ("names", Strings("a"))));
         // Root, attribute cell, symbol, symbol text, names vector, label, list terminator.
         Assert.IsType<RIntegerVector>(Read(file, new(file.Length, file.Length, 2, 7, 4, 5, 6, 1)));
-        foreach (var options in new RDataReadOptions[] {
+        var resources = new[] { "MaxInputBytes", "MaxDecodedBytes", "MaxVectorElements", "MaxNodes",
+            "MaxDepth", "MaxStringBytes", "MaxTotalStringBytes", "MaxAttributes" };
+        var cases = new RDataReadOptions[] {
             new(maxInputBytes: file.Length - 1), new(maxDecodedBytes: file.Length - 1), new(maxVectorElements: 1),
-            new(maxNodes: 6), new(maxDepth: 3), new(maxStringBytes: 4), new(maxTotalStringBytes: 5), new(maxAttributes: 0) })
-            Fails(RDataError.LimitExceeded, file, options);
+            new(maxNodes: 6), new(maxDepth: 3), new(maxStringBytes: 4), new(maxTotalStringBytes: 5), new(maxAttributes: 0) };
+        for (int i = 0; i < cases.Length; i++)
+            Assert.Contains(resources[i], Fails(RDataError.LimitExceeded, file, cases[i]).Message);
+
+        var root = Rds(Ints(7), 3);
+        var nodes = Fails(RDataError.LimitExceeded, root, new(maxNodes: 0));
+        var depth = Fails(RDataError.LimitExceeded, root, new(maxDepth: 0));
+        Assert.Equal(nodes.DecodedOffset, depth.DecodedOffset);
+        Assert.NotEqual(nodes.Message, depth.Message);
 
         var seq = Rds(Alt("compact_intseq", 13, Ints(20, 1, 1)), 3);
         Assert.Equal(20, Assert.IsType<RIntegerVector>(Read(seq, new(maxVectorElements: 24))).Length);
@@ -51,6 +60,33 @@ public class BoundaryTests
         byte[] nested = I(254);
         for (int i = 0; i < 65; i++) nested = List(nested);
         Fails(RDataError.LimitExceeded, Rds(nested));
+    }
+
+    [Fact]
+    public void CheckedGzipHeadersApplyToEachMember()
+    {
+        // RFC 1952 header with FTEXT, FHCRC, FEXTRA, FNAME and FCOMMENT. CRC from Python zlib.crc32.
+        byte[] Header(byte[] data) => Join([31, 139, 8, 31, 0, 0, 0, 0, 0, 255, 2, 0, 42, 7, 110, 0, 99, 0, 112, 98], Gzip(data)[10..]);
+        var bytes = Rds(Ints(7));
+        var first = Header(bytes[..8]);
+        var second = Header(bytes[8..]);
+        foreach (var start in new[] { first, Gzip(bytes[..8]) })
+        {
+            foreach (var end in new[] { second, Gzip(bytes[8..]) })
+            {
+                var file = Join(start, end);
+                Assert.Equal(7, Assert.IsType<RIntegerVector>(Read(file, new(file.Length, bytes.Length)))[0]);
+                Fails(RDataError.LimitExceeded, file, new(maxDecodedBytes: bytes.Length - 1));
+            }
+        }
+        var full = Header(bytes);
+        Assert.IsType<RIntegerVector>(Read(Join(full, Gzip([]), [99])));
+        Fails(RDataError.TrailingDecodedData, Join(full, Header([0])));
+        full[18] ^= 1;
+        Fails(RDataError.InvalidFormat, full);
+        second[19] ^= 1;
+        Fails(RDataError.InvalidFormat, Join(first, second));
+        Fails(RDataError.InvalidFormat, Join(Header(bytes), second));
     }
 
     [Fact]

@@ -75,12 +75,30 @@ def project_metadata():
 
 def check_tag(tag, version, changelog):
     require(re.fullmatch(r"v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)", tag) and tag == "v" + version, "Tag and package version differ")
-    headings = re.findall(r"^## \[(\d+\.\d+\.\d+)\] - (\d{4}-\d{2}-\d{2})$", changelog, re.M)
-    require(headings and headings[0][0] == version and sum(v == version for v, _ in headings) == 1,
-            "Changelog needs a dated entry for this release")
-    require(date.fromisoformat(headings[0][1]) <= date.today(), "Future changelog date")
-    section = re.split(r"^## ", changelog.split(f"## [{version}] - {headings[0][1]}", 1)[1], maxsplit=1, flags=re.M)[0]
-    require(re.search(r"^- \S", section, re.M) and not re.search(r"\b(TBD|planned|unreleased)\b", section, re.I), "Incomplete release notes")
+    sections = re.split(r"(?m)^ {0,3}##[ \t]+(.+?)[ \t]*$", changelog)
+    entries = list(zip(sections[1::2], sections[2::2]))
+    if entries and entries[0][0] == "[Unreleased]":
+        entries.pop(0)
+    require(entries, "Changelog needs a dated entry for this release")
+    versions = []
+    for heading, _ in entries:
+        match = re.fullmatch(r"\[(\d+\.\d+\.\d+)\] - (\d{4}-\d{2}-\d{2})", heading)
+        require(match, "Unexpected or unfinished release heading: " + heading)
+        versions.append(match[1])
+        require(date.fromisoformat(match[2]) <= date.today(), "Future changelog date")
+    require(versions[0] == version and len(set(versions)) == len(versions), "Missing or repeated release version")
+    section = entries[0][1]
+    require(re.search(r"(?m)^- \S", section) and not re.search(
+        r"\b(TBD|planned|unreleased|unpublished|not yet (published|released)|pending (publication|release))\b",
+        section, re.I), "Incomplete release notes")
+    if version == "0.1.0":
+        # This is the first public version. Later versions can describe published behavior changes.
+        require(re.match(r"\s*### Added[ \t]*\n", section) and
+                re.findall(r"(?m)^ {0,3}#{1,6}[ \t]+(.+?)[ \t]*$", section) == ["Added"],
+                "First release must contain only the Added section")
+        require(not re.search(r"\b(now|no longer|previously|formerly|used to|fixed|fixes|corrected|resolved|"
+                              r"addressed|this removes|this fixes|changed from)\b", " ".join(section.split()), re.I),
+                "First release notes describe an unpublished transition")
 
 
 def ignore_coverage(root):
@@ -102,6 +120,18 @@ def inspect_archives(directory, props, sha, release=False):
         with zipfile.ZipFile(path) as z:
             names = z.namelist()
             require(len(names) == len(set(names)), "Duplicate archive entries")
+            core = "package/services/metadata/core-properties/nuget.psmdcp"
+            metadata = {PACKAGE + ".nuspec", "_rels/.rels", "[Content_Types].xml", core}
+            require(metadata <= set(names), "Missing package metadata")
+            expected = {f"lib/{tfm}/{PACKAGE}.pdb" for tfm in TFMS}
+            if ext == ".nupkg":
+                docs = {"README.md": ROOT / "src" / PACKAGE / "README.md",
+                        **{n: ROOT / n for n in ("LICENSE", "SECURITY.md", "PRIVACY.md", "THIRD-PARTY-NOTICES.md")}}
+                expected = set(docs) | {f"lib/{tfm}/{PACKAGE}.{suffix}" for tfm in TFMS for suffix in ("dll", "xml")}
+                if icon.is_file():
+                    expected.add("icon.png")
+            difference = set(names) ^ (expected | metadata)
+            require(not difference, f"Unexpected {ext} payload: {sorted(difference)}")
             nuspec = ET.fromstring(z.read(PACKAGE + ".nuspec")).find("{*}metadata")
             identity = {"id": PACKAGE, "version": version, "projectUrl": URL}
             if ext == ".nupkg":
@@ -109,36 +139,46 @@ def inspect_archives(directory, props, sha, release=False):
             else:
                 symbol_type = nuspec.find("{*}packageTypes/{*}packageType")
                 require(symbol_type is not None and symbol_type.get("name") == "SymbolsPackage", "Wrong symbol package type")
-            for key, expected in identity.items():
-                require(nuspec.findtext("{*}" + key) == expected, "Incorrect " + key + " in " + ext)
+            for key, value in identity.items():
+                require(nuspec.findtext("{*}" + key) == value, "Incorrect " + key + " in " + ext)
             repo = nuspec.find("{*}repository")
             require(repo is not None and repo.get("url") == URL and repo.get("type") == "git" and repo.get("commit") == sha,
                     "Repository metadata differs from candidate")
             require(nuspec.findtext("{*}tags").split() == props["PackageTags"].split(";"), "Nuspec tags differ")
-            groups = nuspec.findall("{*}dependencies/{*}group")
-            require({g.get("targetFramework") for g in groups} == {".NETStandard2.0", "net8.0"}, "Missing dependency group")
+            dependencies = nuspec.findall("{*}dependencies")
+            require(len(dependencies) == 1, "Expected one dependency section")
+            namespace = nuspec.tag[:nuspec.tag.index("}") + 1]
+            groups = list(dependencies[0])
+            require(sorted(g.get("targetFramework", "") for g in groups) == [".NETStandard2.0", "net8.0"]
+                    and all(g.tag == namespace + "group" for g in groups),
+                    "Unexpected dependency groups")
             for group in groups:
-                require({d.get("id"): d.get("version") for d in group} == {"SharpZipLib": "1.4.2", "KeelMatrix.Telemetry": "0.1.1"},
+                require(sorted((d.get("id", ""), d.get("version", "")) for d in group) ==
+                        [("KeelMatrix.Telemetry", "0.1.1"), ("SharpZipLib", "1.4.2")]
+                        and all(d.tag == namespace + "dependency" for d in group),
                         "Unexpected direct dependencies")
-            payload = {n for n in names if not n.startswith("package/services/metadata/core-properties/") and
-                       n not in {PACKAGE + ".nuspec", "_rels/.rels", "[Content_Types].xml"}}
+            relationships = ET.fromstring(z.read("_rels/.rels"))
+            core_type = "http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties"
+            require([r.get("Target") for r in relationships if r.get("Type") == core_type] == ["/" + core],
+                    "Incorrect core-properties relationship")
+            require(ET.fromstring(z.read(core)).tag == "{http://schemas.openxmlformats.org/package/2006/metadata/core-properties}coreProperties",
+                    "Invalid core-properties part")
             if ext == ".nupkg":
-                docs = {"README.md": ROOT / "src" / PACKAGE / "README.md",
-                        **{n: ROOT / n for n in ("LICENSE", "SECURITY.md", "PRIVACY.md", "THIRD-PARTY-NOTICES.md")}}
                 for name, source in docs.items():
                     require(z.read(name) == source.read_bytes(), f"Packed {name} differs")
-                expected = set(docs) | {f"lib/{tfm}/{PACKAGE}.{s}" for tfm in TFMS for s in ("dll", "xml")}
                 if icon.is_file():
                     data = z.read("icon.png")
                     require(data == icon.read_bytes() and len(data) <= 200 * 1024 and data[:8] == b"\x89PNG\r\n\x1a\n"
                             and data[12:16] == b"IHDR" and struct.unpack(">II", data[16:24]) == (512, 512), "Invalid package icon")
-                    expected.add("icon.png")
                 require(nuspec.findtext("{*}icon") == ("icon.png" if icon.is_file() else None), "Wrong package icon entry")
             else:
-                expected = {f"lib/{tfm}/{PACKAGE}.pdb" for tfm in TFMS}
                 for name in expected:
                     data = z.read(name)
                     require(data.startswith(b"BSJB") and sha.encode() in data and b"raw.githubusercontent.com/KeelMatrix/RData" in data,
                             "Portable symbols must link to this revision")
-            require(payload == expected, f"Unexpected {ext} payload: {payload.symmetric_difference(expected)}")
         print(path.name, hashlib.sha256(path.read_bytes()).hexdigest(), flush=True)
+
+    result = subprocess.run(["dotnet", "run", "--file", str(ROOT / "build" / "CheckSymbols.cs"), "--",
+                    str(directory / (prefix + ".nupkg")), str(directory / (prefix + ".snupkg")), *TFMS],
+                    cwd=ROOT, capture_output=True, text=True)
+    require(result.returncode == 0, "Symbol inspection failed: " + result.stdout + result.stderr)

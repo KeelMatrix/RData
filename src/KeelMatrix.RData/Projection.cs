@@ -20,7 +20,7 @@ internal sealed partial class Parser
         string?[]? names = Attribute<string?[]>(node, "names", Sexp.String);
         if (names == null) return null;
         if (names.Length != length) throw node.Error();
-        return Array.AsReadOnly(names);
+        return new OwnedList<string?>(names);
     }
 
     private static RVector Atomic(Node node)
@@ -72,7 +72,7 @@ internal sealed partial class Parser
             if (node.Type != Sexp.Real && !(date && node.Type == Sexp.Integer)) throw node.Error();
             var zone = Attribute<string?[]>(node, "tzone", Sexp.String);
             if (zone != null && (zone.Length != 1 || zone[0] == null)) throw node.Error();
-            return new RTemporalVector(Atomic(node), classes, zone);
+            return new RTemporalVector(Atomic(node), classes!, zone!);
         }
         if (classes != null) throw node.Error(RDataError.UnsupportedClass);
         if (Attribute(node, "dim") != null) return Matrix(node);
@@ -97,7 +97,7 @@ internal sealed partial class Parser
             if (axes[i].Type == Sexp.Null) continue;
             var strings = Plain<string?[]>(axes[i], Sexp.String);
             if (strings.Length != dim[i]) throw axes[i].Error();
-            labels[i] = Array.AsReadOnly(strings);
+            labels[i] = new OwnedList<string?>(strings);
         }
         return new RMatrix(vector, dim, labels, Names(dimnames, 2));
     }
@@ -130,7 +130,7 @@ internal sealed partial class Parser
                 CheckInterval(i);
                 if (labels[i] is not string name || !seen.Add(name)) throw node.Error();
             }
-            return new RStringRowNames(labels);
+            return new RStringRowNames(labels!);
         }
         var integers = Plain<int[]>(node, Sexp.Integer);
         if (integers.Length == 2 && integers[0] == int.MinValue)

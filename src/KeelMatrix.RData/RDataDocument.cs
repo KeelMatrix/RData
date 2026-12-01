@@ -3,7 +3,7 @@ namespace KeelMatrix.RData;
 /// <summary>An R workspace in serialized binding order.</summary>
 public sealed class RDataDocument
 {
-    internal RDataDocument(RNamedObject[] objects) => Objects = Array.AsReadOnly(objects);
+    internal RDataDocument(RNamedObject[] objects) => Objects = new OwnedList<RNamedObject>(objects);
     /// <summary>Gets every named binding, including duplicates.</summary>
     public IReadOnlyList<RNamedObject> Objects { get; }
     /// <summary>Finds an ordinal name. Throws on a missing or ambiguous match.</summary>
@@ -49,7 +49,7 @@ internal static class Lookup
 /// <summary>A base data.frame with ordered columns and preserved row labels.</summary>
 public sealed class RDataFrame : RValue
 {
-    internal RDataFrame(RColumn[] columns, RRowNames rows) { Columns = Array.AsReadOnly(columns); RowNames = rows; }
+    internal RDataFrame(RColumn[] columns, RRowNames rows) { Columns = new OwnedList<RColumn>(columns); RowNames = rows; }
     /// <summary>Gets the number of rows, including in zero-column frames.</summary>
     public int RowCount => RowNames.Count;
     /// <summary>Gets the columns in serialized order.</summary>
@@ -78,16 +78,16 @@ public sealed class RCompactRowNames : RRowNames
 /// <summary>Explicit integer row labels.</summary>
 public sealed class RIntegerRowNames : RRowNames
 {
-    internal RIntegerRowNames(int[] labels) : base(labels.Length) => Labels = Array.AsReadOnly(labels);
+    internal RIntegerRowNames(int[] labels) : base(labels.Length) => Labels = new OwnedList<int>(labels);
     /// <summary>Gets the labels in row order.</summary>
     public IReadOnlyList<int> Labels { get; }
 }
 /// <summary>Explicit string row labels.</summary>
 public sealed class RStringRowNames : RRowNames
 {
-    internal RStringRowNames(string?[] labels) : base(labels.Length) => Labels = Array.AsReadOnly(labels);
+    internal RStringRowNames(string[] labels) : base(labels.Length) => Labels = new OwnedList<string>(labels);
     /// <summary>Gets the labels in row order.</summary>
-    public IReadOnlyList<string?> Labels { get; }
+    public IReadOnlyList<string> Labels { get; }
 }
 
 /// <summary>A two-dimensional dense atomic matrix.</summary>
@@ -98,7 +98,7 @@ public sealed class RMatrix : RValue
         Values = values;
         RowCount = dimensions[0];
         ColumnCount = dimensions[1];
-        DimensionNames = labels is null ? null : Array.AsReadOnly(labels);
+        DimensionNames = labels is null ? null : new OwnedList<IReadOnlyList<string?>?>(labels);
         AxisNames = axes;
     }
     /// <summary>Gets the first dimension.</summary>

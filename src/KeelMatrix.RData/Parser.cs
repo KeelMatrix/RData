@@ -4,13 +4,13 @@ namespace KeelMatrix.RData;
 
 internal enum Sexp { Null = 0, Symbol = 1, Pair = 2, Char = 9, Logical = 10, Integer = 13, Real = 14, String = 16, List = 19, Altrep = 238, Nil = 254, Reference = 255 }
 
-internal sealed class Node(Sexp type, object? data, int offset)
+internal sealed class Node(Sexp type, object? data, int offset, Sexp? wireType = null)
 {
     internal Sexp Type { get; } = type;
     internal object? Data { get; } = data;
     internal int Offset { get; } = offset;
     internal Dictionary<string, Node>? Attributes { get; set; }
-    internal RDataException Error(RDataError category = RDataError.InvalidFormat) => new(category, Offset, (int)Type);
+    internal RDataException Error(RDataError category = RDataError.InvalidFormat) => new(category, Offset, (int)(wireType ?? Type));
 }
 
 internal sealed partial class Parser(Xdr x, RDataReadOptions limits, CancellationToken token)
@@ -48,9 +48,11 @@ internal sealed partial class Parser(Xdr x, RDataReadOptions limits, Cancellatio
             string encoding = Decode(EncodedBytes(x.Int()), Ascii);
             native = encoding.ToUpperInvariant() switch
             {
-                "UTF-8" or "UTF8" => Utf8,
-                "ASCII" or "US-ASCII" or "USASCII" or "ANSI_X3.4-1968" => Ascii,
-                "ISO-8859-1" or "ISO8859-1" or "ISO_8859-1" or "LATIN-1" or "LATIN1" => Latin1,
+                "UTF-8" or "UTF8" or "CSUTF8" => Utf8,
+                "ASCII" or "US-ASCII" or "USASCII" or "ANSI_X3.4-1968" or "ANSI_X3.4-1986" or "ISO_646.IRV:1991"
+                    or "ISO-IR-6" or "ISO646-US" or "US" or "IBM367" or "CP367" or "CSASCII" => Ascii,
+                "ISO-8859-1" or "ISO8859-1" or "ISO_8859-1" or "LATIN-1" or "LATIN1" or "ISO_8859-1:1987"
+                    or "ISO-IR-100" or "L1" or "IBM819" or "CP819" or "CSISOLATIN1" => Latin1,
                 _ => throw x.Error(RDataError.UnsupportedEncoding)
             };
         }
@@ -66,20 +68,24 @@ internal sealed partial class Parser(Xdr x, RDataReadOptions limits, Cancellatio
         {
             Pair(flags, tagged: true);
             string name = Symbol(2);
-            values.Add(new RNamedObject(name, Project(Read(2))));
+            values.Add(new RNamedObject(name, Project(Read(2, Sexp.Pair))));
         }
         return new RDataDocument(values.ToArray());
     }
 
     private static Sexp Kind(int flags) => (Sexp)(flags & 255);
-    private static bool IsNil(int flags) => flags is (int)Sexp.Nil or (int)Sexp.Null;
+    private static bool IsNil(int flags) => flags == (int)Sexp.Nil;
 
-    private int Flags(int depth)
+    private int Flags(int depth, Sexp? parent = null)
     {
         token.ThrowIfCancellationRequested();
-        if (depth > limits.MaxDepth || nodes >= limits.MaxNodes) throw x.Error(RDataError.LimitExceeded);
+        x.Type = (int?)parent;
+        if (depth > limits.MaxDepth) throw x.Limit(nameof(limits.MaxDepth));
+        if (nodes >= limits.MaxNodes) throw x.Limit(nameof(limits.MaxNodes));
         nodes++;
-        return x.Int();
+        int flags = x.Int();
+        x.Type = (int)Kind(flags);
+        return flags;
     }
 
     private void Pair(int flags, bool tagged)
@@ -90,7 +96,7 @@ internal sealed partial class Parser(Xdr x, RDataReadOptions limits, Cancellatio
 
     private string Symbol(int depth)
     {
-        int flags = Flags(depth);
+        int flags = Flags(depth, Sexp.Pair);
         if (Kind(flags) == Sexp.Reference)
         {
             int index = (int)((uint)flags >> 8);
@@ -99,7 +105,7 @@ internal sealed partial class Parser(Xdr x, RDataReadOptions limits, Cancellatio
             return symbols[index - 1];
         }
         if (flags != (int)Sexp.Symbol) throw x.Error(RDataError.InvalidFormat, (int)Kind(flags));
-        string name = Character(depth + 1) ?? throw x.Error(RDataError.InvalidFormat);
+        string name = Character(depth + 1, Sexp.Symbol) ?? throw x.Error(RDataError.InvalidFormat);
         symbols.Add(name);
         return name;
     }
@@ -107,7 +113,8 @@ internal sealed partial class Parser(Xdr x, RDataReadOptions limits, Cancellatio
     private byte[] EncodedBytes(int length)
     {
         if (length < 0) throw x.Error(RDataError.InvalidFormat);
-        if (length > limits.MaxStringBytes || length > limits.MaxTotalStringBytes - strings) throw x.Error(RDataError.LimitExceeded);
+        if (length > limits.MaxStringBytes) throw x.Limit(nameof(limits.MaxStringBytes));
+        if (length > limits.MaxTotalStringBytes - strings) throw x.Limit(nameof(limits.MaxTotalStringBytes));
         strings += length;
         return x.Bytes(length);
     }
@@ -115,12 +122,12 @@ internal sealed partial class Parser(Xdr x, RDataReadOptions limits, Cancellatio
     private string Decode(byte[] bytes, Encoding encoding)
     {
         try { return encoding.GetString(bytes); }
-        catch (DecoderFallbackException) { throw x.Error(RDataError.InvalidFormat, (int)Sexp.Char); }
+        catch (DecoderFallbackException) { throw x.Error(RDataError.InvalidFormat); }
     }
 
-    private string? Character(int depth)
+    private string? Character(int depth, Sexp parent)
     {
-        int flags = Flags(depth);
+        int flags = Flags(depth, parent);
         if (Kind(flags) == Sexp.Reference) throw x.Error(RDataError.InvalidReference, (int)Sexp.Reference);
         if (Kind(flags) != Sexp.Char || (flags & (256 | HasAttributes | HasTag)) != 0) throw x.Error(RDataError.InvalidFormat);
         int marks = (flags >> 12) & (2 | 4 | 8 | 64);
@@ -135,6 +142,7 @@ internal sealed partial class Parser(Xdr x, RDataReadOptions limits, Cancellatio
         int length = x.Int();
         if (length == -1) return null;
         byte[] bytes = EncodedBytes(length);
+        if (Array.IndexOf(bytes, (byte)0) >= 0) throw x.Error(RDataError.InvalidFormat);
         if (version == 2 && marks == 0 && Array.Exists(bytes, b => b >= 128))
             throw x.Error(RDataError.UnsupportedEncoding, (int)Sexp.Char);
         return Decode(bytes, encoding);
@@ -146,19 +154,23 @@ internal sealed partial class Parser(Xdr x, RDataReadOptions limits, Cancellatio
         if (count == -1)
         {
             ulong longLength = x.Word();
-            if (longLength > int.MaxValue) throw x.Error(RDataError.LimitExceeded);
+            if (longLength > int.MaxValue) throw x.Limit(nameof(limits.MaxVectorElements));
             count = (int)longLength;
         }
         if (count < 0) throw x.Error(RDataError.InvalidFormat);
         Charge(count);
-        if (childDepth.HasValue && count > 0 && (childDepth > limits.MaxDepth || count > limits.MaxNodes - nodes)) throw x.Error(RDataError.LimitExceeded);
+        if (childDepth.HasValue && count > 0)
+        {
+            if (childDepth > limits.MaxDepth) throw x.Limit(nameof(limits.MaxDepth));
+            if (count > limits.MaxNodes - nodes) throw x.Limit(nameof(limits.MaxNodes));
+        }
         x.RequireBytes((long)count * width);
         return count;
     }
 
     private void Charge(int count)
     {
-        if (count > limits.MaxVectorElements - elements) throw x.Error(RDataError.LimitExceeded);
+        if (count > limits.MaxVectorElements - elements) throw x.Limit(nameof(limits.MaxVectorElements));
         elements += count;
     }
 
@@ -197,12 +209,13 @@ internal sealed partial class Parser(Xdr x, RDataReadOptions limits, Cancellatio
         return result;
     }
 
-    private Node Read(int depth)
+    private Node Read(int depth, Sexp? parent = null)
     {
         int offset = x.Offset;
-        int flags = Flags(depth);
+        int flags = Flags(depth, parent);
         var kind = Kind(flags);
         if (IsNil(flags)) return new Node(Sexp.Null, null, offset);
+        if (kind == Sexp.Null || kind == Sexp.Nil) throw x.Error(RDataError.InvalidFormat);
         if (kind == Sexp.Reference) throw x.Error(RDataError.InvalidReference, (int)kind);
         if ((flags & (1 << 16)) != 0) throw x.Error(RDataError.UnsupportedType, (int)kind);
         if ((flags & HasTag) != 0) throw x.Error(RDataError.InvalidFormat, (int)kind);
@@ -228,33 +241,33 @@ internal sealed partial class Parser(Xdr x, RDataReadOptions limits, Cancellatio
                 data = Items(Count(8), x.Word);
                 break;
             case Sexp.String:
-                data = Items(Count(4, depth + 1), () => Character(depth + 1));
+                data = Items(Count(4, depth + 1), () => Character(depth + 1, Sexp.String));
                 break;
             case Sexp.List:
-                data = Items(Count(4, depth + 1), () => Read(depth + 1));
+                data = Items(Count(4, depth + 1), () => Read(depth + 1, Sexp.List));
                 break;
             default: throw x.Error(RDataError.UnsupportedType, (int)kind);
         }
         Node result = new(kind, data, offset);
-        if ((flags & HasAttributes) != 0) result.Attributes = Attributes(depth + 1);
+        if ((flags & HasAttributes) != 0) result.Attributes = Attributes(depth + 1, kind);
         if ((flags & 256) != 0 && result.Attributes?.ContainsKey("class") != true) throw result.Error();
         return result;
     }
 
-    private Dictionary<string, Node>? Attributes(int depth)
+    private Dictionary<string, Node>? Attributes(int depth, Sexp owner)
     {
         Dictionary<string, Node>? attrs = null;
         int flags;
-        while (!IsNil(flags = Flags(depth)))
+        while (!IsNil(flags = Flags(depth, owner)))
         {
-            if ((attrs?.Count ?? 0) >= limits.MaxAttributes) throw x.Error(RDataError.LimitExceeded);
+            if ((attrs?.Count ?? 0) >= limits.MaxAttributes) throw x.Limit(nameof(limits.MaxAttributes), (int)owner);
             Pair(flags, tagged: true);
             string key = Symbol(depth + 1);
             if (key is not ("names" or "dim" or "dimnames" or "class" or "row.names" or "levels" or "tzone"))
-                throw x.Error(RDataError.UnsupportedClass);
+                throw x.Error(RDataError.UnsupportedClass, (int)owner);
             attrs ??= new Dictionary<string, Node>(StringComparer.Ordinal);
-            if (attrs.ContainsKey(key)) throw x.Error(RDataError.InvalidFormat);
-            attrs.Add(key, Read(depth + 1));
+            if (attrs.ContainsKey(key)) throw x.Error(RDataError.InvalidFormat, (int)owner);
+            attrs.Add(key, Read(depth + 1, Sexp.Pair));
         }
         return attrs;
     }
@@ -262,14 +275,14 @@ internal sealed partial class Parser(Xdr x, RDataReadOptions limits, Cancellatio
     private Node AltRep(int depth, int offset)
     {
         // The identity is an untagged three-cell pairlist: constructor, package, base type.
-        Pair(Flags(depth + 1), false);
+        Pair(Flags(depth + 1, Sexp.Altrep), false);
         string constructor = Symbol(depth + 2);
-        Pair(Flags(depth + 1), false);
+        Pair(Flags(depth + 1, Sexp.Altrep), false);
         string package = Symbol(depth + 2);
-        Pair(Flags(depth + 1), false);
+        Pair(Flags(depth + 1, Sexp.Altrep), false);
         FixedState(depth + 2, Sexp.Integer, 1);
         int type = x.Int();
-        if (!IsNil(Flags(depth + 1))) throw x.Error(RDataError.InvalidFormat);
+        if (!IsNil(Flags(depth + 1, Sexp.Altrep))) throw x.Error(RDataError.InvalidFormat);
         Sexp expected = constructor switch
         {
             "compact_intseq" or "wrap_integer" => Sexp.Integer,
@@ -283,21 +296,23 @@ internal sealed partial class Parser(Xdr x, RDataReadOptions limits, Cancellatio
         object storage;
         if (constructor.StartsWith("wrap_", StringComparison.Ordinal))
         {
-            Pair(Flags(depth + 1), false);
-            Node inner = Read(depth + 2);
-            if (inner.Type != expected || inner.Attributes != null) throw inner.Error(RDataError.UnsupportedType);
+            Pair(Flags(depth + 1, Sexp.Altrep), false);
+            Node inner = Read(depth + 2, Sexp.Pair);
+            if (inner.Type != expected) throw inner.Error(RDataError.UnsupportedType);
+            // R restores the wrapper's own attributes. Validate the stored value before discarding its metadata.
+            if (inner.Attributes != null) Project(inner);
             FixedState(depth + 2, Sexp.Integer, 2);
             x.Int(); // Sortedness and NA hints do not change the stored values.
             x.Int();
             storage = inner.Data!;
         }
         else storage = Sequence(expected, depth + 1);
-        return new Node(expected, storage, offset) { Attributes = Attributes(depth + 1) };
+        return new Node(expected, storage, offset, Sexp.Altrep) { Attributes = Attributes(depth + 1, Sexp.Altrep) };
     }
 
     private Sexp FixedState(int depth, Sexp kind, int length, Sexp? alternative = null)
     {
-        int flags = Flags(depth);
+        int flags = Flags(depth, Sexp.Altrep);
         if (Kind(flags) == Sexp.Reference) throw x.Error(RDataError.InvalidReference);
         if (flags != (int)kind && (!alternative.HasValue || flags != (int)alternative.Value))
             throw x.Error(RDataError.InvalidFormat, (int)Kind(flags));
@@ -314,7 +329,7 @@ internal sealed partial class Parser(Xdr x, RDataReadOptions limits, Cancellatio
         double count = Field(), start = Field(), step = Field();
         if (double.IsInfinity(count) || !(count >= 0 && count == Math.Truncate(count)) || step is not (1 or -1) ||
             double.IsNaN(start) || double.IsInfinity(start)) throw x.Error(RDataError.InvalidFormat, (int)Sexp.Altrep);
-        if (count > limits.MaxVectorElements - elements) throw x.Error(RDataError.LimitExceeded, (int)Sexp.Altrep);
+        if (count > limits.MaxVectorElements - elements) throw x.Limit(nameof(limits.MaxVectorElements), (int)Sexp.Altrep);
         int n = (int)count;
         Charge(n);
         if (expected == Sexp.Real)

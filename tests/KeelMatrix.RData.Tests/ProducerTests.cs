@@ -7,6 +7,44 @@ public class ProducerTests
     internal static string Fixture(string name) => Path.Combine(Environment.GetEnvironmentVariable("RDATA_FIXTURE_DIR") ?? Path.Combine(AppContext.BaseDirectory, "Fixtures"), name);
 
     [Theory]
+    [InlineData("integer")]
+    [InlineData("double")]
+    [InlineData("logical")]
+    [InlineData("character")]
+    public void ReadsEffectiveRVectorAttributes(string type)
+    {
+        foreach (var form in new[] { "plain", "wrapped", "renamed", "unnamed" })
+        {
+            using var stream = File.OpenRead(Fixture($"{type}.{form}.rds"));
+            var v = Assert.IsAssignableFrom<RVector>(RDataReader.ReadRds(stream));
+            Assert.Equal(2, v.Length);
+            if (form == "unnamed") Assert.Null(v.Names);
+            else Assert.Equal(form == "renamed" ? new[] { "b", "c" } : new[] { "a", "b" }, v.Names);
+            switch (type)
+            {
+                case "integer": var i = Assert.IsType<RIntegerVector>(v); Assert.Equal((2, 4), (i[0], i[1])); break;
+                case "double": var d = Assert.IsType<RDoubleVector>(v); Assert.Equal((2.5, 4.5), (d[0], d[1])); break;
+                case "logical": var l = Assert.IsType<RLogicalVector>(v); Assert.Equal((false, true), (l[0], l[1])); break;
+                case "character": var s = Assert.IsType<RStringVector>(v); Assert.Equal(("a", "b"), (s[0], s[1])); break;
+            }
+        }
+    }
+
+    [Fact]
+    public void ReadsSortedFrameAndWorkspace()
+    {
+        using var frame = File.OpenRead(Fixture("sorted-frame.rds"));
+        using var workspace = File.OpenRead(Fixture("sorted.rda"));
+        foreach (var v in new RValue[] { Assert.IsType<RDataFrame>(RDataReader.ReadRds(frame)).GetColumn("score").Value,
+            RDataReader.ReadRData(workspace).GetObject("score").Value })
+        {
+            var d = Assert.IsType<RDoubleVector>(v);
+            Assert.Equal((2.5, 4.5), (d[0], d[1]));
+            Assert.Equal(new[] { "a", "b" }, d.Names);
+        }
+    }
+
+    [Theory]
     [InlineData("v2-plain")]
     [InlineData("v3-plain")]
     [InlineData("v2-gzip")]

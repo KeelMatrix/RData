@@ -24,15 +24,19 @@ public enum RDataError
 /// <summary>Describes a data-file failure without including file-supplied text.</summary>
 public sealed class RDataException : Exception
 {
-    internal RDataException(RDataError error, long? offset = null, int? type = null)
+    internal RDataException(RDataError error, long? offset = null, int? type = null, string? limit = null)
         : base(error == RDataError.UnsupportedClass
             ? "Unsupported R class or attribute. Export an admitted base profile at the producer."
+            : limit != null ? "R data read exceeded " + limit + "."
             : "R data read failed (" + error + ").")
     {
+        Limit = limit;
         Error = error;
         DecodedOffset = offset;
         TypeIdentifier = type;
     }
+
+    internal string? Limit { get; }
 
     /// <summary>Gets the stable error category.</summary>
     public RDataError Error { get; }

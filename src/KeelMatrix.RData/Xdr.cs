@@ -6,11 +6,15 @@ internal sealed class Xdr(Stream stream, RDataReadOptions options, CancellationT
     private readonly int ceiling = compressed ? options.MaxDecodedBytes : Math.Min(options.MaxInputBytes, options.MaxDecodedBytes);
     private int pos, used;
     internal int Offset { get; private set; }
-    internal RDataException Error(RDataError error, int? type = null) => new(error, Offset, type);
+    internal int? Type { get; set; }
+    private string ByteLimit => !compressed && options.MaxInputBytes < options.MaxDecodedBytes
+        ? nameof(options.MaxInputBytes) : nameof(options.MaxDecodedBytes);
+    internal RDataException Limit(string resource, int? type = null) => new(RDataError.LimitExceeded, Offset, type ?? Type, resource);
+    internal RDataException Error(RDataError error, int? type = null) => new(error, Offset, type ?? Type);
 
     internal void RequireBytes(long count)
     {
-        if (count > ceiling - Offset) throw Error(RDataError.LimitExceeded);
+        if (count > ceiling - Offset) throw Limit(ByteLimit);
     }
 
     private bool Fill()
@@ -18,7 +22,7 @@ internal sealed class Xdr(Stream stream, RDataReadOptions options, CancellationT
         token.ThrowIfCancellationRequested();
         pos = 0;
         used = stream.Read(buffer, 0, Math.Min(buffer.Length, ceiling - Offset + 1));
-        if (used > ceiling - Offset) throw Error(RDataError.LimitExceeded);
+        if (used > ceiling - Offset) throw Limit(ByteLimit);
         return used != 0;
     }
 

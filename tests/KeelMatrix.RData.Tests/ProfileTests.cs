@@ -30,6 +30,8 @@ public class ProfileTests
         Assert.Equal(1, Assert.IsAssignableFrom<RVector>(Read(Rds(Alt(kind, type, state), 3))).Length);
         Fails(RDataError.UnsupportedType, Rds(Alt(kind, type, state, "private-marker"), 3));
         Fails(RDataError.UnsupportedType, Rds(Alt(kind, 99, state), 3));
+        var invalidInner = Join(I(2), Attr(data, ("class", Strings("custom"))), Ints(0, 0));
+        Fails(RDataError.UnsupportedClass, Rds(Alt(kind, type, invalidInner), 3));
         Fails(RDataError.InvalidFormat, Rds(Alt(kind, type, Join(I(2), data, Ints(0))), 3));
     }
 
@@ -64,6 +66,10 @@ public class ProfileTests
         Fails(RDataError.InvalidFormat, Rds(Alt("compact_intseq", 13, Reals(count, start, step)), 3));
 
     [Theory]
+    [InlineData("csUTF8", "雪")]
+    [InlineData("iso646-us", "x")]
+    [InlineData("cP819", "é")]
+    [InlineData("ISO_8859-1:1987", "é")]
     [InlineData("Utf8", "雪")]
     [InlineData("US-ASCII", "x")]
     [InlineData("iso-8859-1", "é")]
@@ -99,6 +105,65 @@ public class ProfileTests
         Fails(RDataError.InvalidFormat, Rds(Join(I(10), I(1), I(2))));
         Fails(RDataError.UnsupportedType, Rds(List(Ints(1))));
         Fails(RDataError.UnsupportedType, Rds(Alt("deferred_string", 16, Ints()), 3));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(4)]
+    [InlineData(8)]
+    [InlineData(64)]
+    public void TextRecordsRejectNulInValuesAndMetadata(int mark)
+    {
+        var bad = Join(I(16), I(1), Ch([97, 0, 98], mark));
+        foreach (var record in new[] { bad, Attr(Ints(1), ("names", bad)), Attr(Ints(1), ("levels", bad), ("class", Strings("factor"))),
+            Attr(Ints(1), ("a\0b", Ints(1))), Attr(List(Ints(1)), ("row.names", bad), ("names", Strings("x")), ("class", Strings("data.frame"))),
+            Attr(Ints(1), ("dim", Ints(1, 1)), ("dimnames", List(bad, I(254)))) })
+            Assert.Equal(9, Fails(RDataError.InvalidFormat, Rds(record, 3)).TypeIdentifier);
+        var strings = Assert.IsType<RStringVector>(Read(Rds(Join(I(16), I(2), Ch([], mark), I(9), I(-1)), 3)));
+        Assert.Equal("", strings[0]);
+        Assert.Null(strings[1]);
+        var explicitLatin = Join(I(16), I(1), Ch([233], 4));
+        Assert.Equal("é", Assert.IsType<RStringVector>(Read(Rds(explicitLatin, 3, "ISO646-US")))[0]);
+    }
+
+    [Fact]
+    public void OnlyTheSerializedNilMarkerTerminatesWireRecords()
+    {
+        foreach (int marker in new[] { 254, 0 })
+        {
+            var nil = I(marker);
+            var withAttr = Attr(Ints(7), ("names", Strings("x")));
+            var descriptor = Join(I(238), I(2), Sym("compact_intseq"), I(2), Sym("base"), I(2), Ints(13), nil, Ints(1, 7, 1), I(254));
+            foreach (var record in new[] { nil, Join(withAttr[..^4], nil), descriptor })
+            {
+                if (marker == 254) Assert.NotNull(Read(Rds(record, 3)));
+                else Assert.Equal(0, Fails(RDataError.InvalidFormat, Rds(record, 3)).TypeIdentifier);
+            }
+            var stream = new MemoryStream(Join("RDX2\n"u8.ToArray(), Rds(nil)));
+            if (marker == 254) Assert.Empty(RDataReader.ReadRData(stream).Objects);
+            else Assert.Equal(0, Assert.Throws<RDataException>(() => RDataReader.ReadRData(stream)).TypeIdentifier);
+        }
+    }
+
+    [Fact]
+    public void FileErrorsIdentifyKnownRecordsWithoutIncludingTheirContents()
+    {
+        var named = Rds(Attr(Reals(1, 2), ("names", Strings("a", "secret-example"))), 3);
+        foreach (var (ceiling, type, offset) in new[] { (1, 14, 31), (2, 16, 76), (3, 16, 76) })
+        {
+            var e = Fails(RDataError.LimitExceeded, named, new(maxVectorElements: ceiling));
+            Assert.Equal(type, e.TypeIdentifier);
+            Assert.Equal(offset, e.DecodedOffset);
+            Assert.DoesNotContain("secret-example", e.ToString());
+        }
+        Assert.IsType<RDoubleVector>(Read(named, new(maxVectorElements: 4)));
+        Assert.Equal(14, Fails(RDataError.LimitExceeded, named, new(maxDepth: 1)).TypeIdentifier);
+        Assert.Equal(9, Fails(RDataError.LimitExceeded, named, new(maxStringBytes: 5)).TypeIdentifier);
+        var attribute = Fails(RDataError.UnsupportedClass, Rds(Attr(Ints(1), ("extra", Ints(1))), 3));
+        Assert.Equal(13, attribute.TypeIdentifier);
+        Assert.Equal(56, attribute.DecodedOffset);
+        Assert.DoesNotContain("extra", attribute.ToString());
+        Assert.Null(Fails(RDataError.UnsupportedFormat, "B\n"u8.ToArray()).TypeIdentifier);
     }
 
     [Fact]
