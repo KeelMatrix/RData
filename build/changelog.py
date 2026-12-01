@@ -10,9 +10,23 @@ from markdown_it.tree import SyntaxTreeNode
 from package_checks import require
 
 
-MARKDOWN = MarkdownIt("commonmark").enable("strikethrough")
 VERSION = r"[0-9]+\.[0-9]+\.[0-9]+"
 COMMENT = re.compile(r"<!--(?!>|->)(?:(?!<!--|--!?>).)*-->", re.S)
+TASK_MARKER = re.compile(r"^\[[ xX]\](?=[ \t\n]|$)")
+
+
+def omit_task_markers(state):
+    # A checkbox can begin only the first paragraph of a list item. Match the source
+    # before inline parsing so escaped brackets, code spans and links keep their text.
+    for index, token in enumerate(state.tokens):
+        if (token.type == "inline" and index >= 2
+                and state.tokens[index - 1].type == "paragraph_open"
+                and state.tokens[index - 2].type == "list_item_open"):
+            token.content = TASK_MARKER.sub("", token.content, count=1)
+
+
+MARKDOWN = MarkdownIt("commonmark").enable("strikethrough")
+MARKDOWN.core.ruler.before("inline", "omit_task_markers", omit_task_markers)
 
 
 def visible_text(node):

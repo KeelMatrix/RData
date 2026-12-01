@@ -3,6 +3,7 @@
 Validates the repository and its NuGet packages. See build/README.md for prerequisites.
 .DESCRIPTION
 Release checks require document-level headings in the target entry. The first release needs a bullet with visible note text under Added.
+Checkboxes count only when the item contains visible note text beyond the marker and any HTML comments.
 .PARAMETER PreTag
 Verifies the finalized changelog and release package before tagging.
 .PARAMETER ReleaseTag

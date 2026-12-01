@@ -123,6 +123,21 @@ class MetadataTests(unittest.TestCase):
             with self.subTest(body=body):
                 check_tag("v0.1.0", "0.1.0", section + body)
 
+    def test_task_list_controls_need_visible_note_text(self):
+        section = "## [0.1.0] - 2026-01-01\n### Added\n\n"
+        older = "\n\n## [0.0.1] - 2025-01-01\n### Added\n- Older note."
+        for body in ("- [ ] <!-- hidden -->", "- [x] <!-- hidden -->",
+                     "- [X] <!-- hidden -->\n\n  ~~~markdown\n  Example.\n  ~~~",
+                     "- [ ] <!-- hidden -->\n  - [x] <!-- hidden -->", "- [ ] <!-- hidden -->" + older,
+                     "- [x]"):
+            with self.subTest(body=body), self.assertRaisesRegex(ValueError, "visible release note"):
+                check_tag("v0.1.0", "0.1.0", section + body)
+        for body in ("- [ ] Reads vectors.", "- [x] <!-- hidden --> Reads vectors.", "- [X] **Reads vectors.**",
+                     "- [ ] <!-- hidden -->\n- Reads vectors.", "- [ ]\n  - [x] Reads vectors.",
+                     "- Reads literal `[x]` values.", "- `[x]`", r"- \[x\]", "- [x](reference)"):
+            with self.subTest(body=body):
+                check_tag("v0.1.0", "0.1.0", section + body)
+
     def test_headings_cannot_change_release_or_category_inside_a_list(self):
         section = "## [0.1.0] - 2026-01-01\n### Added\n\n"
         for heading in ("# Appendix", "## [0.0.1] - 2025-01-01", "### **Changed**", "### Added",
