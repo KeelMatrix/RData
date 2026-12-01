@@ -1,3 +1,11 @@
+<#
+.SYNOPSIS
+Validates the repository and its NuGet packages. See build/README.md for prerequisites.
+.PARAMETER PreTag
+Verifies the finalized changelog and release package before tagging.
+.PARAMETER ReleaseTag
+Also verifies that the tag resolves to the current commit.
+#>
 [CmdletBinding()]
 param([string]$ReleaseTag, [string]$PreTag, [string]$InspectPackages)
 $ErrorActionPreference = 'Stop'

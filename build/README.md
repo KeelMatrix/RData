@@ -1,9 +1,16 @@
 # Repository validation
 
-From the repository root, run `pwsh ./build/Validate.ps1` with Python 3.10 or later, Git, the .NET SDK specified in `global.json` and .NET 10 and 11 runtimes. The script sets the telemetry opt-out, checks repository metadata, restores locked dependencies, verifies formatting, builds, tests, audits dependencies and inspects the two archives in `artifacts/packages/`. Clean temporary package consumers run the packaged README example on both hosts and verify which library asset was loaded. Temporary consumer directories are removed at the end.
+Use PowerShell, Git, Python 3.10 or later, the .NET SDK specified in `global.json` and .NET 10 and 11 runtimes. From the repository root, install the build-only Markdown parser in your active Python environment and run validation.
+
+```sh
+python -m pip install --require-hashes --only-binary=:all: -r build/requirements.txt
+pwsh ./build/Validate.ps1
+```
+
+The script sets the telemetry opt-out, checks repository metadata, restores locked dependencies, verifies formatting, builds, tests, audits dependencies and inspects the two archives in `artifacts/packages/`. Clean temporary package consumers run the packaged README example on both hosts and verify which library asset was loaded. Temporary consumer directories are removed at the end.
 
 To check existing archives against the current checkout, run `pwsh ./build/Validate.ps1 -InspectPackages artifacts/packages`. The inspector checks every archive entry, direct dependency and framework-specific DLL/symbol pair. The full validator also runs controlled archive regressions and compiles nullable metadata access in clean consumers.
 
-Before creating a release tag, run `pwsh ./build/Validate.ps1 -PreTag v0.1.0` with the intended tag. The first release requires one dated level-two heading for the target version, an Added section beneath it and the package icon. The target must appear only once across release headings, including subheadings under Unreleased or another version. Unreleased may hold unrelated future work. The tag workflow uses the same validation and checks that the tag points to the checkout.
+Before creating a release tag, run `pwsh ./build/Validate.ps1 -PreTag v0.1.0` with the intended tag. The first release requires a dated heading of the form `## [0.1.0] - YYYY-MM-DD`. Its only category is `### Added`, with at least one bullet containing visible note text. Use Markdown for release entries. HTML comments and fenced examples can remain in the file. The check ignores their contents and rejects other raw HTML. Inline formatting and links preserve visible version labels. The target must appear only once across release headings, including subheadings under Unreleased or another version. Unreleased may hold unrelated future work. Both the pre-tag command and the tag workflow require the package icon. The workflow also verifies that the tag points to the checkout.
 
 The CI workflow supports a manual run on a selected revision. Release tags run the same checks with additional tag, changelog and icon validation before the publishing job. To regenerate the original fixtures, see the [R fixture generator](../tests/KeelMatrix.RData.Tests/generate.R).

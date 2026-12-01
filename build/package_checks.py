@@ -1,5 +1,4 @@
 """Validate the package contract using evaluated MSBuild and the actual NuGet archives."""
-from datetime import date
 import hashlib
 import json
 from pathlib import Path
@@ -71,57 +70,6 @@ def project_metadata():
         installs = re.findall(r"^dotnet add package (\S+) --version (\S+)$", readme.read_text(encoding="utf-8"), re.M)
         require(installs == [(PACKAGE, version)], "Install example differs from project version")
     return projects[0]
-
-
-def changelog_text(markdown):
-    """Exclude fenced examples from release headings and notes."""
-    fence = None
-    for line in markdown.splitlines():
-        marker = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)$", line)
-        if fence is None:
-            if not marker or (marker[1][0] == "`" and "`" in marker[2]):
-                yield line
-                continue
-            fence = marker[1]
-        elif marker and marker[1].startswith(fence) and not marker[2].strip():
-            fence = None
-        yield ""
-
-
-def check_tag(tag, version, changelog):
-    require(re.fullmatch(r"v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)", tag) and tag == "v" + version, "Tag and package version differ")
-    changelog = "\n".join(changelog_text(changelog)) + "\n"
-    # Count the explicit target before selecting its dated section, including subheadings in other sections.
-    number = r"v?" + re.escape(version)
-    target = rf"(?:\[{number}\]|{number}(?=[ \t:]|$))"
-    title = r"(?:(?:planned|unreleased|release|version)[ \t]+)*" + target
-    headings = re.findall(r"(?im)^ {0,3}#{1,6}[ \t]+" + title, changelog)
-    headings += re.findall(r"(?im)^ {0,3}" + title + r"[^\n]*\n {0,3}(?:=+|-+)[ \t]*$", changelog)
-    require(len(headings) == 1, "Changelog needs exactly one heading for the target release")
-    sections = re.split(r"(?m)^ {0,3}##[ \t]+(.+?)[ \t]*$", changelog)
-    entries = list(zip(sections[1::2], sections[2::2]))
-    if entries and entries[0][0] == "[Unreleased]":
-        entries.pop(0)
-    require(entries, "Changelog needs a dated entry for this release")
-    versions = []
-    for heading, _ in entries:
-        match = re.fullmatch(r"\[(\d+\.\d+\.\d+)\] - (\d{4}-\d{2}-\d{2})", heading)
-        require(match, "Unexpected or unfinished release heading: " + heading)
-        versions.append(match[1])
-        require(date.fromisoformat(match[2]) <= date.today(), "Future changelog date")
-    require(versions[0] == version and len(set(versions)) == len(versions), "Missing or repeated release version")
-    section = entries[0][1]
-    require(re.search(r"(?m)^- \S", section) and not re.search(
-        r"\b(TBD|planned|unreleased|unpublished|not yet (published|released)|pending (publication|release))\b",
-        section, re.I), "Incomplete release notes")
-    if version == "0.1.0":
-        # This is the first public version. Later versions can describe published behavior changes.
-        require(re.match(r"\s*### Added[ \t]*\n", section) and
-                re.findall(r"(?m)^ {0,3}#{1,6}[ \t]+(.+?)[ \t]*$", section) == ["Added"],
-                "First release must contain only the Added section")
-        require(not re.search(r"\b(now|no longer|previously|formerly|used to|fixed|fixes|corrected|resolved|"
-                              r"addressed|this removes|this fixes|changed from)\b", " ".join(section.split()), re.I),
-                "First release notes describe an unpublished transition")
 
 
 def ignore_coverage(root):

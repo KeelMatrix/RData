@@ -3,7 +3,8 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
-from package_checks import PACKAGE, URL, ROOT, check_tag, graph, ignore_coverage, unique_object
+from changelog import check_tag
+from package_checks import PACKAGE, URL, ROOT, graph, ignore_coverage, unique_object
 
 
 class MetadataTests(unittest.TestCase):
@@ -40,7 +41,8 @@ class MetadataTests(unittest.TestCase):
     def test_release_state(self):
         notes = "## [Unreleased]\n\n## [0.1.0] - 2026-01-01\n\n### Added\n\n- Read vectors.\n"
         check_tag("v0.1.0", "0.1.0", notes)
-        for tag, text in (("v0.1.1", notes), ("v0.1.0", "## [Unreleased]"), ("v0.1.0", notes.replace("01-01", "13-01")),
+        for tag, text in (("", notes), ("v0.1.1", notes), ("v0.1.0", "## [Unreleased]"),
+                          ("v0.1.0", "## [Unreleased]\n" + notes), ("v0.1.0", notes.replace("01-01", "13-01")),
                           ("v0.1.0-pre", notes), ("v0.1.0", notes.replace("Read vectors.", "TBD"))):
             with self.assertRaises(ValueError):
                 check_tag(tag, "0.1.0", text)
@@ -81,6 +83,45 @@ class MetadataTests(unittest.TestCase):
         check_tag("v0.1.0", "0.1.0", "## [Unreleased]\n" + example + final)
         with self.assertRaises(ValueError):
             check_tag("v0.1.0", "0.1.0", "~~~\n" + final + "~~~\n")
+
+    def test_visible_release_headings(self):
+        draft = "## [Unreleased]\n\n"
+        final = "## [0.1.0] - 2026-01-01\n### Added\n- Read data.\n"
+        planned = "### [0.1.0] - Planned"
+        for title in ("`v0.1.0`", "**[0.1.0]**", "_Version_ **v0.1.0**",
+                      "[**v0.1.0**](somewhere)", "v0.<!--internal-->1.0", "~~v0.1.0~~"):
+            for heading in ("### " + title + " - Planned", title + " - Planned\n==="):
+                for text in (draft + heading + "\n\n" + final,
+                             final + "\n## [0.0.1] - 2025-12-01\n" + heading):
+                    with self.subTest(heading=heading, text=text), self.assertRaises(ValueError):
+                        check_tag("v0.1.0", "0.1.0", text)
+        for prefix in ("<!--\n" + planned + "\n-->\n", "```md\n<!--\n" + planned + "\n```\n",
+                       "<!--\n~~~\n" + planned + "\n-->\n", "### **[0.1.10]** - Planned\n"):
+            with self.subTest(prefix=prefix):
+                check_tag("v0.1.0", "0.1.0", draft + prefix + final)
+        check_tag("v0.1.0", "0.1.0", draft + final + "\n[0.1.0]: release\n[Unreleased]: changes\n")
+        for hidden in ("<!--\n" + final + "-->", "~~~markdown\n" + final + "~~~",
+                       "    " + final.strip().replace("\n", "\n    "),
+                       final.replace("### Added", "<!--\n### Added\n-->"),
+                       "<details>\n\n" + final + "\n</details>"):
+            with self.subTest(hidden=hidden), self.assertRaises(ValueError):
+                check_tag("v0.1.0", "0.1.0", draft + hidden)
+
+    def test_added_needs_visible_text_in_its_own_list(self):
+        section = "## [0.1.0] - 2026-01-01\n### Added\n\n"
+        for body in ("<!--\n- Hidden.\n-->", "- <!-- Hidden. -->", "- <!-- Hidden\n  text. -->",
+                     "- &nbsp;", "- \u200b", "- [](/url)", "Read data.", "```\n- Example.\n```",
+                     "-\n  ```\n  Example.\n  ```", "- <span hidden>Read.</span>",
+                     "> - Example.", "## [0.0.1] - 2025-01-01\n### Added\n- Older.",
+                     "# Appendix\n- Elsewhere.", "Added elsewhere\n---\n- Elsewhere."):
+            with self.subTest(body=body), self.assertRaises(ValueError):
+                check_tag("v0.1.0", "0.1.0", section + body)
+        for body in ("- Read <!-- planned -->data.", "- **Read** [data](here).",
+                     "- <!-- hidden -->Visible.", "- <!-- hidden -->\n- Read `RDS`.",
+                     "* Read data.", "+ Read data.", "-\n  Read data.",
+                     "- Read data.\n\n<!--\n### Fixed\n- Previously planned.\n-->"):
+            with self.subTest(body=body):
+                check_tag("v0.1.0", "0.1.0", section + body)
 
     def test_missing_ide_ignore_fails(self):
         with tempfile.TemporaryDirectory() as scratch:
