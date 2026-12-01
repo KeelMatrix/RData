@@ -1,6 +1,8 @@
 <#
 .SYNOPSIS
 Validates the repository and its NuGet packages. See build/README.md for prerequisites.
+.DESCRIPTION
+Release checks require document-level headings in the target entry. The first release needs a bullet with visible note text under Added.
 .PARAMETER PreTag
 Verifies the finalized changelog and release package before tagging.
 .PARAMETER ReleaseTag

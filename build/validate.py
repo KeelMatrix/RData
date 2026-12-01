@@ -18,7 +18,8 @@ def run(*command):
 
 
 def main():
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(description="Release checks require document-level headings in the target entry. "
+                                     "The first release needs a bullet with visible note text under Added.")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--release-tag", help="verify the finalized changelog, tag at HEAD and release package")
     mode.add_argument("--pre-tag", help="verify the finalized changelog and release package before tagging")

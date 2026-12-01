@@ -123,6 +123,29 @@ class MetadataTests(unittest.TestCase):
             with self.subTest(body=body):
                 check_tag("v0.1.0", "0.1.0", section + body)
 
+    def test_headings_cannot_change_release_or_category_inside_a_list(self):
+        section = "## [0.1.0] - 2026-01-01\n### Added\n\n"
+        for heading in ("# Appendix", "## [0.0.1] - 2025-01-01", "### **Changed**", "### Added",
+                        "#### Details", "Removed\n  ---"):
+            for body in ("- " + heading, "- " + heading + "\n\n  - Older note.",
+                         "- Read data.\n\n  " + heading,
+                         "- Read data.\n  1. " + heading.replace("\n  ", "\n     ")):
+                with self.subTest(body=body), self.assertRaisesRegex(ValueError, "heading"):
+                    check_tag("v0.1.0", "0.1.0", section + body)
+        for body in ("- Read data.\n\n1. ### Changed", "- Read data.\n\n> ### Removed"):
+            with self.subTest(body=body), self.assertRaisesRegex(ValueError, "heading"):
+                check_tag("v0.1.0", "0.1.0", section + body)
+        for body in ("- Read data.\n  - Includes dimensions.", "- Read data.\n\n  1. Nested detail.",
+                     "- Read data.\n\n  ~~~markdown\n  ### Removed\n  ~~~",
+                     "- Read data.\n\n  <!--\n  ## [0.0.1] - 2025-01-01\n  -->",
+                     "- Read data.\n\n## [0.0.1] - 2025-01-01\n### Fixed\n- Older note."):
+            with self.subTest(body=body):
+                check_tag("v0.1.0", "0.1.0", section + body)
+        later = "## [0.1.1] - 2026-01-02\n### Fixed\n"
+        check_tag("v0.1.1", "0.1.1", later + "- Corrected labels.\n" + section + "- Read data.")
+        with self.assertRaisesRegex(ValueError, "heading"):
+            check_tag("v0.1.1", "0.1.1", later + "- ## [0.1.0] - 2026-01-01\n  - Older note.")
+
     def test_missing_ide_ignore_fails(self):
         with tempfile.TemporaryDirectory() as scratch:
             root = Path(scratch)

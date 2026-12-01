@@ -55,22 +55,24 @@ def check_tag(tag, version, changelog):
     prefix = r"(?:(?:planned|unreleased|release|version)\b[\s:–—-]+)*"
     target = re.compile(rf"^{prefix}(?:\[{number}\]|{number}(?=[\s:(–—]|$))", re.I)
     target_count = 0
-    for node in document.walk():
-        if node.type == "heading" and target.match(heading_label(node)):
-            target_count += 1
-        if node.type in ("html_block", "html_inline"):
-            visible_text(node)  # Reject raw HTML that could change visibility anywhere in the document.
-    require(target_count == 1, "Changelog needs exactly one visible heading for the target release")
-
     versions = []
     section = []
     in_target = False
     seen_unreleased = False
-    for block in document.children:
+    for block in document.walk(include_self=False):
+        top_level = block.parent is document
+        if block.type in ("html_block", "html_inline"):
+            visible_text(block)  # Reject raw HTML that could change visibility anywhere in the document.
+        if block.type == "heading":
+            title = heading_label(block)
+            if target.match(title):
+                target_count += 1
+            require(top_level or not in_target, "Changelog headings in the target release must be at document level")
+        if not top_level:
+            continue
         if block.type == "heading" and block.tag in ("h1", "h2"):
             in_target = False
             if block.tag == "h2":
-                title = heading_label(block)
                 if title == "[Unreleased]" and not versions and not seen_unreleased:
                     seen_unreleased = True
                     continue
@@ -81,6 +83,7 @@ def check_tag(tag, version, changelog):
                 in_target = dated[1] == version
         elif in_target and (block.type == "heading" or label(block)):
             section.append(block)
+    require(target_count == 1, "Changelog needs exactly one visible heading for the target release")
     require(versions and versions[0] == version and len(set(versions)) == len(versions),
             "Changelog needs the dated target first and each released version only once")
 
