@@ -2,7 +2,7 @@ using System.Text;
 
 namespace KeelMatrix.RData;
 
-internal enum Sexp { Null = 0, Symbol = 1, Pair = 2, Char = 9, Logical = 10, Integer = 13, Real = 14, String = 16, List = 19, Altrep = 238, Nil = 254, Reference = 255 }
+internal enum Sexp { Symbol = 1, Pair = 2, Char = 9, Logical = 10, Integer = 13, Real = 14, String = 16, List = 19, Altrep = 238, Nil = 254, Reference = 255 }
 
 internal sealed class Node(Sexp type, object? data, int offset, Sexp? wireType = null)
 {
@@ -214,8 +214,8 @@ internal sealed partial class Parser(Xdr x, RDataReadOptions limits, Cancellatio
         int offset = x.Offset;
         int flags = Flags(depth, parent);
         var kind = Kind(flags);
-        if (IsNil(flags)) return new Node(Sexp.Null, null, offset);
-        if (kind == Sexp.Null || kind == Sexp.Nil) throw x.Error(RDataError.InvalidFormat);
+        if (IsNil(flags)) return new Node(kind, null, offset);
+        if (kind is 0 or Sexp.Nil) throw x.Error(RDataError.InvalidFormat);
         if (kind == Sexp.Reference) throw x.Error(RDataError.InvalidReference, (int)kind);
         if ((flags & (1 << 16)) != 0) throw x.Error(RDataError.UnsupportedType, (int)kind);
         if ((flags & HasTag) != 0) throw x.Error(RDataError.InvalidFormat, (int)kind);
@@ -347,6 +347,4 @@ internal sealed partial class Parser(Xdr x, RDataReadOptions limits, Cancellatio
     }
 
     private static double Number(ulong word) => BitConverter.Int64BitsToDouble(unchecked((long)word));
-    private static T Plain<T>(Node node, Sexp expected) where T : class =>
-        node.Type == expected && node.Attributes is null && node.Data is T value ? value : throw node.Error();
 }

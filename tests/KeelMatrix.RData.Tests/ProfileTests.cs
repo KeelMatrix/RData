@@ -166,6 +166,82 @@ public class ProfileTests
         Assert.Null(Fails(RDataError.UnsupportedFormat, "B\n"u8.ToArray()).TypeIdentifier);
     }
 
+    [Theory]
+    [InlineData(2, false)]
+    [InlineData(3, false)]
+    [InlineData(2, true)]
+    [InlineData(3, true)]
+    public void RejectedNullRecordsRetainTheirWireIdentity(int version, bool workspace)
+    {
+        byte[] nil = I(254);
+        byte[] Encode(byte[] record) => workspace
+            ? Join(System.Text.Encoding.ASCII.GetBytes($"RDX{version}\n"), Rds(Bindings(("x", record)), version))
+            : Rds(record, version);
+        RValue Decode(byte[] bytes) => workspace
+            ? RDataReader.ReadRData(new MemoryStream(bytes)).GetObject("x").Value : Read(bytes);
+        void Reject(byte[] bytes, RDataError category)
+        {
+            var error = Assert.Throws<RDataException>(() => Decode(bytes));
+            Assert.Equal(category, error.Error);
+            int offset = checked((int)error.DecodedOffset!.Value);
+            int word = System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(offset));
+            Assert.Equal(254, word);
+            Assert.Equal(word, error.TypeIdentifier);
+        }
+        Reject(File.ReadAllBytes(ProducerTests.Fixture($"null_column-v{version}.{(workspace ? "rda" : "rds")}")), RDataError.UnsupportedType);
+        foreach (var record in new[] {
+            Attr(Ints(1), ("names", nil)), Attr(Ints(1), ("class", nil)), Attr(Ints(1), ("dim", nil)),
+            Attr(Ints(1), ("dim", Ints(1, 1)), ("dimnames", nil)),
+            Attr(Ints(1), ("class", Strings("factor")), ("levels", nil)),
+            Attr(Reals(1), ("class", Strings("POSIXct", "POSIXt")), ("tzone", nil)),
+            Attr(List(), ("class", Strings("data.frame")), ("row.names", nil)),
+            Attr(Ints(1), ("names", Attr(Strings("x"), ("names", nil)))) })
+            Reject(Encode(record), RDataError.InvalidFormat);
+        Assert.IsType<RNull>(Decode(Encode(nil)));
+        var matrix = Assert.IsType<RMatrix>(Decode(Encode(Attr(Ints(3), ("dim", Ints(1, 1)), ("dimnames", List(nil, nil))))));
+        Assert.All(matrix.DimensionNames!, Assert.Null);
+        var unknown = Assert.Throws<RDataException>(() => Decode(workspace ? "BDX"u8.ToArray() : "B\n"u8.ToArray()));
+        Assert.Null(unknown.TypeIdentifier);
+        Assert.Equal(0, Assert.Throws<RDataException>(() => Decode(Encode(I(0)))).TypeIdentifier);
+    }
+
+    [Fact]
+    public void NamedCarriersValidateTheirTypeLengthAndAttributes()
+    {
+        byte[] Dims(byte[] metadata) => Rds(Attr(Ints(5), ("dim", metadata)));
+        foreach (var names in new[] { Strings("short"), Strings("a", "b", "long"), Ints(1, 2),
+            Attr(Strings("a", "b"), ("names", Ints(1, 2))) })
+            Fails(RDataError.InvalidFormat, Dims(Attr(Ints(1, 1), ("names", names))));
+        Fails(RDataError.InvalidFormat, Dims(Attr(Ints(1, 1), ("names", Strings("a", "b")), ("names", Strings("x", "y")))));
+        foreach (var key in new[] { "class", "extra" })
+            Fails(RDataError.UnsupportedClass, Dims(Attr(Ints(1, 1), (key, Strings("custom")))));
+        Fails(RDataError.InvalidFormat, Dims(Attr(Strings("1", "1"), ("names", Strings("a", "b")))));
+        Fails(RDataError.InvalidFormat, Dims(Attr(Ints(2, 2), ("names", Strings("a", "b")))));
+        var nested = Attr(Strings("", ""), ("names", Strings("first", "second")));
+        var matrix = Assert.IsType<RMatrix>(Read(Dims(Attr(Ints(1, 1), ("names", nested)))));
+        Assert.Null(matrix.AxisNames);
+    }
+
+    [Fact]
+    public void NonemptyFramesRequireOneNamePerColumnAndPreserveAmbiguity()
+    {
+        byte[] Frame(byte[] columns, params (string, byte[])[] attrs) =>
+            Rds(Attr(columns, [("class", Strings("data.frame")), ("row.names", Ints()), .. attrs]));
+        var two = List(Ints(), Ints());
+        Fails(RDataError.InvalidFormat, Frame(two));
+        foreach (var names in new[] { Strings(), Strings("one"), Strings("a", "b", "c"), Ints(1, 2),
+            Join(I(16), I(2), Ch("a"), I(9), I(-1)) })
+            Fails(RDataError.InvalidFormat, Frame(two, ("names", names)));
+        Fails(RDataError.InvalidFormat, Frame(List(), ("names", Strings("extra"))));
+        Fails(RDataError.InvalidFormat, Frame(List(), ("names", Ints())));
+        foreach (var name in new[] { "", "repeated" })
+        {
+            var frame = Assert.IsType<RDataFrame>(Read(Frame(two, ("names", Strings(name, name)))));
+            Assert.Equal(new[] { name, name }, frame.Columns.Select(c => c.Name));
+            Assert.Throws<InvalidOperationException>(() => frame.GetColumn(name));
+        }
+    }
+
     [Fact]
     public void PreservesNamesAndRejectsIncompleteOrUnsupportedWorkspaces()
     {

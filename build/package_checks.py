@@ -73,8 +73,31 @@ def project_metadata():
     return projects[0]
 
 
+def changelog_text(markdown):
+    """Exclude fenced examples from release headings and notes."""
+    fence = None
+    for line in markdown.splitlines():
+        marker = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)$", line)
+        if fence is None:
+            if not marker or (marker[1][0] == "`" and "`" in marker[2]):
+                yield line
+                continue
+            fence = marker[1]
+        elif marker and marker[1].startswith(fence) and not marker[2].strip():
+            fence = None
+        yield ""
+
+
 def check_tag(tag, version, changelog):
     require(re.fullmatch(r"v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)", tag) and tag == "v" + version, "Tag and package version differ")
+    changelog = "\n".join(changelog_text(changelog)) + "\n"
+    # Count the explicit target before selecting its dated section, including subheadings in other sections.
+    number = r"v?" + re.escape(version)
+    target = rf"(?:\[{number}\]|{number}(?=[ \t:]|$))"
+    title = r"(?:(?:planned|unreleased|release|version)[ \t]+)*" + target
+    headings = re.findall(r"(?im)^ {0,3}#{1,6}[ \t]+" + title, changelog)
+    headings += re.findall(r"(?im)^ {0,3}" + title + r"[^\n]*\n {0,3}(?:=+|-+)[ \t]*$", changelog)
+    require(len(headings) == 1, "Changelog needs exactly one heading for the target release")
     sections = re.split(r"(?m)^ {0,3}##[ \t]+(.+?)[ \t]*$", changelog)
     entries = list(zip(sections[1::2], sections[2::2]))
     if entries and entries[0][0] == "[Unreleased]":

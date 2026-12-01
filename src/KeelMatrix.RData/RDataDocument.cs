@@ -52,7 +52,7 @@ public sealed class RDataFrame : RValue
     internal RDataFrame(RColumn[] columns, RRowNames rows) { Columns = new OwnedList<RColumn>(columns); RowNames = rows; }
     /// <summary>Gets the number of rows, including in zero-column frames.</summary>
     public int RowCount => RowNames.Count;
-    /// <summary>Gets the columns in serialized order.</summary>
+    /// <summary>Gets the columns in serialized order. A zero-column frame can have absent or empty column names in R.</summary>
     public IReadOnlyList<RColumn> Columns { get; }
     /// <summary>Gets the original row-name representation.</summary>
     public RRowNames RowNames { get; }
@@ -109,6 +109,6 @@ public sealed class RMatrix : RValue
     public RVector Values { get; }
     /// <summary>Gets the optional labels for each dimension.</summary>
     public IReadOnlyList<IReadOnlyList<string?>?>? DimensionNames { get; }
-    /// <summary>Gets optional names of the axes in the dimnames list.</summary>
+    /// <summary>Gets the optional axis names from the dimnames list. The dim vector can have its own element names.</summary>
     public IReadOnlyList<string?>? AxisNames { get; }
 }

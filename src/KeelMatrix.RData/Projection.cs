@@ -5,8 +5,22 @@ internal sealed partial class Parser
     private static Node? Attribute(Node node, string name) =>
         node.Attributes != null && node.Attributes.TryGetValue(name, out var value) ? value : null;
 
-    private static T? Attribute<T>(Node node, string name, Sexp type) where T : class =>
-        Attribute(node, name) is Node value ? Plain<T>(value, type) : null;
+    private static T[]? AttributeVector<T>(Node node, string name, Sexp type) =>
+        Attribute(node, name) is Node value ? MetadataVector<T>(value, type) : null;
+
+    private static T[] MetadataVector<T>(Node node, Sexp type)
+    {
+        if (node.Type != type || node.Data is not T[] values) throw node.Error();
+        // Names on a metadata vector label its entries; only the entries feed the public field.
+        while (node.Attributes != null)
+        {
+            Allow(node, "names");
+            node = node.Attributes["names"];
+            if (node.Type != Sexp.String || node.Data is not string?[] names || names.Length != values.Length)
+                throw node.Error();
+        }
+        return values;
+    }
 
     private static void Allow(Node node, params string[] names)
     {
@@ -17,7 +31,7 @@ internal sealed partial class Parser
 
     private static IReadOnlyList<string?>? Names(Node node, int length)
     {
-        string?[]? names = Attribute<string?[]>(node, "names", Sexp.String);
+        string?[]? names = AttributeVector<string?>(node, "names", Sexp.String);
         if (names == null) return null;
         if (names.Length != length) throw node.Error();
         return new OwnedList<string?>(names);
@@ -43,14 +57,14 @@ internal sealed partial class Parser
     private RValue Project(Node node)
     {
         token.ThrowIfCancellationRequested();
-        if (node.Type == Sexp.Null) return RNull.Instance;
-        string?[]? classes = Attribute<string?[]>(node, "class", Sexp.String);
+        if (node.Type == Sexp.Nil) return RNull.Instance;
+        string?[]? classes = AttributeVector<string?>(node, "class", Sexp.String);
         if (ClassIs(classes, "data.frame")) return Frame(node);
         if (ClassIs(classes, "factor") || ClassIs(classes, "ordered", "factor"))
         {
             Allow(node, "names", "class", "levels");
             if (Atomic(node) is not RIntegerVector codes) throw node.Error();
-            string?[] levels = Attribute<string?[]>(node, "levels", Sexp.String) ?? throw node.Error();
+            string?[] levels = AttributeVector<string?>(node, "levels", Sexp.String) ?? throw node.Error();
             var seen = new HashSet<string?>(StringComparer.Ordinal);
             for (int i = 0; i < levels.Length; i++)
             {
@@ -70,7 +84,7 @@ internal sealed partial class Parser
             if (date) Allow(node, "names", "class");
             else Allow(node, "names", "class", "tzone");
             if (node.Type != Sexp.Real && !(date && node.Type == Sexp.Integer)) throw node.Error();
-            var zone = Attribute<string?[]>(node, "tzone", Sexp.String);
+            var zone = AttributeVector<string?>(node, "tzone", Sexp.String);
             if (zone != null && (zone.Length != 1 || zone[0] == null)) throw node.Error();
             return new RTemporalVector(Atomic(node), classes!, zone!);
         }
@@ -83,7 +97,7 @@ internal sealed partial class Parser
     private static RMatrix Matrix(Node node)
     {
         Allow(node, "names", "dim", "dimnames");
-        int[] dim = Attribute<int[]>(node, "dim", Sexp.Integer)!;
+        int[] dim = AttributeVector<int>(node, "dim", Sexp.Integer)!;
         if (dim.Length != 2) throw node.Error(RDataError.UnsupportedType);
         RVector vector = Atomic(node);
         if (dim[0] < 0 || dim[1] < 0 || (long)dim[0] * dim[1] != vector.Length) throw node.Error();
@@ -94,8 +108,8 @@ internal sealed partial class Parser
         IReadOnlyList<string?>?[] labels = new IReadOnlyList<string?>?[2];
         for (int i = 0; i < 2; i++)
         {
-            if (axes[i].Type == Sexp.Null) continue;
-            var strings = Plain<string?[]>(axes[i], Sexp.String);
+            if (axes[i].Type == Sexp.Nil) continue;
+            var strings = MetadataVector<string?>(axes[i], Sexp.String);
             if (strings.Length != dim[i]) throw axes[i].Error();
             labels[i] = new OwnedList<string?>(strings);
         }
@@ -106,7 +120,7 @@ internal sealed partial class Parser
     {
         Allow(node, "class", "row.names", "names");
         if (node.Type != Sexp.List || node.Data is not Node[] children) throw node.Error();
-        var names = Names(node, children.Length) ?? throw node.Error();
+        var names = Names(node, children.Length) ?? (children.Length == 0 ? Array.Empty<string?>() : throw node.Error());
         var rows = RowNames(Attribute(node, "row.names") ?? throw node.Error());
         var columns = new RColumn[children.Length];
         for (int i = 0; i < children.Length; i++)
@@ -123,7 +137,7 @@ internal sealed partial class Parser
     {
         if (node.Type == Sexp.String)
         {
-            var labels = Plain<string?[]>(node, Sexp.String);
+            var labels = MetadataVector<string?>(node, Sexp.String);
             var seen = new HashSet<string>(StringComparer.Ordinal);
             for (int i = 0; i < labels.Length; i++)
             {
@@ -132,7 +146,7 @@ internal sealed partial class Parser
             }
             return new RStringRowNames(labels!);
         }
-        var integers = Plain<int[]>(node, Sexp.Integer);
+        var integers = MetadataVector<int>(node, Sexp.Integer);
         if (integers.Length == 2 && integers[0] == int.MinValue)
         {
             int count = integers[1];

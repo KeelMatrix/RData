@@ -62,6 +62,26 @@ class MetadataTests(unittest.TestCase):
                 check_tag(tag, version, bad)
         check_tag("v0.1.1", "0.1.1", "## [0.1.1] - 2026-01-02\n### Fixed\n- Corrected labels.\n" + notes)
 
+    def test_target_release_has_one_heading_in_the_whole_changelog(self):
+        final = "## [0.1.0] - 2026-01-01\n### Added\n- Read vectors.\n"
+        for depth in range(1, 7):
+            for title in ("[0.1.0] - Planned", "0.1.0 - pending", "v0.1.0", "[0.1.0] - 2026-01-01"):
+                heading = "  " + "#" * depth + " " + title + "\n"
+                for notes in ("## [Unreleased]\n" + heading + final,
+                              final + "## [0.0.1] - 2025-12-01\n" + heading):
+                    with self.subTest(notes=notes), self.assertRaises(ValueError):
+                        check_tag("v0.1.0", "0.1.0", notes)
+        check_tag("v0.1.0", "0.1.0", "## [Unreleased]\n### [0.1.1] - Planned\n"
+                  "#### 0.1.10\n- Compare against 0.1.0.\n" + final)
+        for heading in ("[0.1.0] - Planned\n---\n", "### Version v0.1.0 - Planned\n", "### Release 0.1.0: Planned\n",
+                        "#### Planned [0.1.0]\n", "### [0.1.0](release-notes) - Planned\n"):
+            with self.subTest(heading=heading), self.assertRaises(ValueError):
+                check_tag("v0.1.0", "0.1.0", "## [Unreleased]\n" + heading + final)
+        example = "````markdown\n### [0.1.0] - Planned\n```\n````\n"
+        check_tag("v0.1.0", "0.1.0", "## [Unreleased]\n" + example + final)
+        with self.assertRaises(ValueError):
+            check_tag("v0.1.0", "0.1.0", "~~~\n" + final + "~~~\n")
+
     def test_missing_ide_ignore_fails(self):
         with tempfile.TemporaryDirectory() as scratch:
             root = Path(scratch)

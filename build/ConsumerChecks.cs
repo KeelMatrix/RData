@@ -3,7 +3,7 @@ using KeelMatrix.RData;
 
 internal static class ConsumerChecks
 {
-    internal static void Run()
+    internal static void Run(string fixtures)
     {
         using var workspace = File.OpenRead("workspace.rda");
         var doc = RDataReader.ReadRData(workspace);
@@ -43,6 +43,36 @@ internal static class ConsumerChecks
             kind != "POSIXct" || zone != "UTC" || first != "first" || ints.Labels[1] != 11 ||
             !ReferenceEquals(doc.Objects[0].Value, frame) || !ReferenceEquals(frame.Columns[0], frame.GetColumn("x")))
             throw new InvalidDataException("Unexpected public metadata, order or name lookup.");
+
+        foreach (int version in new[] { 2, 3 })
+        {
+            using var rds = File.OpenRead(Path.Combine(fixtures, $"matrix_named-v{version}.rds"));
+            var grid = (RMatrix)RDataReader.ReadRds(rds);
+            using var rda = File.OpenRead(Path.Combine(fixtures, $"carriers-v{version}.rda"));
+            var cases = RDataReader.ReadRData(rda);
+            var empty = (RDataFrame)cases.GetObject("strings_absent").Value;
+            if (grid.RowCount != 1 || grid.ColumnCount != 2 || grid.AxisNames![1] != "cols" ||
+                grid.DimensionNames![1]![1] != "y" || empty.Columns.Count != 0 || empty.RowCount != 2 ||
+                ((RStringRowNames)empty.RowNames).Labels[1] != "B")
+                throw new InvalidDataException("Unexpected named matrix or zero-column frame.");
+            foreach (var extension in new[] { "rds", "rda" })
+            {
+                using var input = File.OpenRead(Path.Combine(fixtures, $"null_column-v{version}.{extension}"));
+                try
+                {
+                    if (extension == "rds") RDataReader.ReadRds(input);
+                    else RDataReader.ReadRData(input);
+                    throw new InvalidDataException("A NULL column was accepted.");
+                }
+                catch (RDataException ex) when (ex.Error == RDataError.UnsupportedType && ex.DecodedOffset.HasValue)
+                {
+                    input.Position = ex.DecodedOffset.Value;
+                    if (input.ReadByte() != 0 || input.ReadByte() != 0 || input.ReadByte() != 0 ||
+                        input.ReadByte() != 254 || ex.TypeIdentifier != 254)
+                        throw new InvalidDataException("Reported type differs from the serialized NULL record.", ex);
+                }
+            }
+        }
     }
 
     private static void View<T>(IReadOnlyList<T> view)

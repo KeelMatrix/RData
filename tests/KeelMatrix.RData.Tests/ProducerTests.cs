@@ -7,6 +7,90 @@ public class ProducerTests
     internal static string Fixture(string name) => Path.Combine(Environment.GetEnvironmentVariable("RDATA_FIXTURE_DIR") ?? Path.Combine(AppContext.BaseDirectory, "Fixtures"), name);
 
     [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void MetadataCarrierNamesPreserveTheProjectedValues(int version)
+    {
+        using var workspace = File.OpenRead(Fixture($"carriers-v{version}.rda"));
+        var doc = RDataReader.ReadRData(workspace);
+        using var rds = File.OpenRead(Fixture($"matrix_named-v{version}.rds"));
+        Matrix(RDataReader.ReadRds(rds));
+        foreach (var form in new[] { "plain", "named" })
+        {
+            RValue Get(string key) => doc.GetObject(key + "_" + form).Value;
+            Matrix(Get("matrix"));
+            var extent = Assert.IsType<RMatrix>(Get("extent"));
+            Assert.Null(extent.AxisNames);
+            Assert.Null(extent.DimensionNames);
+            Assert.Equal((1, 2), (extent.RowCount, extent.ColumnCount));
+            var text = Assert.IsType<RStringVector>(extent.Values);
+            Assert.Equal(("one", "two"), (text[0], text[1]));
+            var flags = Assert.IsType<RLogicalVector>(Assert.IsType<RMatrix>(Get("logical")).Values);
+            Assert.Equal((false, true), (flags[0], flags[1]));
+            var empty = Assert.IsType<RMatrix>(Get("empty_grid"));
+            Assert.Equal((0, 3, 0), (empty.RowCount, empty.ColumnCount, empty.Values.Length));
+            var vector = Assert.IsType<RIntegerVector>(Get("vector"));
+            Assert.Equal(new[] { "left", "right" }, vector.Names);
+            var factor = Assert.IsType<RFactorVector>(Get("factor"));
+            Assert.True(factor.IsOrdered);
+            Assert.Equal(new[] { "A", "B" }, factor.Levels);
+            Assert.Equal((2, 1), (factor[0], factor[1]));
+            var date = Assert.IsType<RTemporalVector>(Get("date"));
+            Assert.Equal(new[] { "Date" }, date.Classes);
+            Assert.Equal(4, Assert.IsType<RIntegerVector>(date.Storage)[0]);
+            var instant = Assert.IsType<RTemporalVector>(Get("instant"));
+            Assert.Equal(new[] { "POSIXct", "POSIXt" }, instant.Classes);
+            Assert.Equal(new[] { "UTC" }, instant.TimeZone);
+            Assert.Equal(0.5, Assert.IsType<RDoubleVector>(instant.Storage)[0]);
+            var stringRows = Assert.IsType<RDataFrame>(Get("rows_string"));
+            Assert.Equal("v", Assert.Single(stringRows.Columns).Name);
+            Assert.Equal(new[] { "A", "B" }, Assert.IsType<RStringRowNames>(stringRows.RowNames).Labels);
+            var intRows = Assert.IsType<RDataFrame>(Get("rows_integer"));
+            Assert.Equal(new[] { 9, 11 }, Assert.IsType<RIntegerRowNames>(intRows.RowNames).Labels);
+        }
+
+        static void Matrix(RValue value)
+        {
+            var m = Assert.IsType<RMatrix>(value);
+            Assert.Equal((1, 2), (m.RowCount, m.ColumnCount));
+            Assert.Equal(new[] { "rows", "cols" }, m.AxisNames);
+            Assert.Equal(new[] { "r" }, m.DimensionNames![0]);
+            Assert.Equal(new[] { "x", "y" }, m.DimensionNames[1]);
+            var data = Assert.IsType<RDoubleVector>(m.Values);
+            Assert.Equal((12d, 15d), (data[0], data[1]));
+        }
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void ZeroColumnFramesPreserveEveryRowNameForm(int version)
+    {
+        using var workspace = File.OpenRead(Fixture($"carriers-v{version}.rda"));
+        var doc = RDataReader.ReadRData(workspace);
+        using var rds = File.OpenRead(Fixture($"strings_absent-v{version}.rds"));
+        var single = Assert.IsType<RDataFrame>(RDataReader.ReadRds(rds));
+        Assert.Empty(single.Columns);
+        Assert.Equal(new[] { "A", "B" }, Assert.IsType<RStringRowNames>(single.RowNames).Labels);
+        foreach (var form in new[] { "absent", "empty" })
+        {
+            RRowNames Rows(string key, int count)
+            {
+                var frame = Assert.IsType<RDataFrame>(doc.GetObject(key + "_" + form).Value);
+                Assert.Empty(frame.Columns);
+                Assert.Equal(count, frame.RowCount);
+                return frame.RowNames;
+            }
+            Assert.Empty(Assert.IsType<RIntegerRowNames>(Rows("zero_int", 0)).Labels);
+            Assert.Empty(Assert.IsType<RStringRowNames>(Rows("zero_str", 0)).Labels);
+            Assert.Equal(new[] { "A", "B" }, Assert.IsType<RStringRowNames>(Rows("strings", 2)).Labels);
+            Assert.Equal(new[] { 9, 11 }, Assert.IsType<RIntegerRowNames>(Rows("ints", 2)).Labels);
+            Assert.True(Assert.IsType<RCompactRowNames>(Rows("automatic", 2)).IsAutomatic);
+            Assert.False(Assert.IsType<RCompactRowNames>(Rows("explicit", 2)).IsAutomatic);
+        }
+    }
+
+    [Theory]
     [InlineData("integer")]
     [InlineData("double")]
     [InlineData("logical")]

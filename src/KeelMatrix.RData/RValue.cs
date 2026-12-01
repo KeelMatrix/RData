@@ -107,9 +107,9 @@ public sealed class RTemporalVector : RVector
     }
     /// <summary>Gets the raw integer or double storage.</summary>
     public RVector Storage { get; }
-    /// <summary>Gets the exact R class vector.</summary>
+    /// <summary>Gets the R class strings in their original order.</summary>
     public IReadOnlyList<string> Classes { get; }
-    /// <summary>Gets the original tzone attribute when present.</summary>
+    /// <summary>Gets the time-zone string from the tzone attribute when present.</summary>
     public IReadOnlyList<string>? TimeZone { get; }
     /// <inheritdoc/>
     public override bool IsMissing(int index) => Storage.IsMissing(index);

@@ -43,7 +43,7 @@ def smoke(feed, version, sha):
     <PackageReference Include="{PACKAGE}" Version="[{version}]"/>
   </ItemGroup></Project>""", encoding="utf-8")
                 (app / "Program.cs").write_text("using System.Reflection;\nusing System.Runtime.Versioning;\n" + examples[0] +
-                    '\nConsumerChecks.Run();\nvar a = typeof(RDataReader).Assembly;\nConsole.WriteLine(a.GetCustomAttribute<TargetFrameworkAttribute>()!.FrameworkName);'
+                    '\nConsumerChecks.Run(args[0]);\nvar a = typeof(RDataReader).Assembly;\nConsole.WriteLine(a.GetCustomAttribute<TargetFrameworkAttribute>()!.FrameworkName);'
                     '\nConsole.WriteLine(a.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion);',
                     encoding="utf-8")
                 shutil.copyfile(ROOT / "build" / "ConsumerChecks.cs", app / "ConsumerChecks.cs")
@@ -58,7 +58,7 @@ def smoke(feed, version, sha):
                 runtime.write_text(json.dumps({"runtimeOptions": {"tfm": host, "rollForward": "LatestPatch",
                     "framework": {"name": "Microsoft.NETCore.App", "version": host[3:] + ".0"}}}), encoding="utf-8")
                 output = subprocess.check_output(["dotnet", "exec", "--runtimeconfig", str(runtime),
-                                                  str(app / "bin" / "Release" / target / "Smoke.dll")],
+                                                  str(app / "bin" / "Release" / target / "Smoke.dll"), str(fixtures)],
                                                  cwd=app, env=env, text=True).splitlines()
                 expected = ".NETStandard,Version=v2.0" if force_standard else ".NETCoreApp,Version=v8.0"
                 require(output[:4] == ["3", "True", "False", expected] and len(output) == 5

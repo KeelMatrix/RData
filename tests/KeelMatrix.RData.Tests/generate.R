@@ -74,3 +74,71 @@ path <- file.path(out, "metadata.rda")
 save(named, rows_int, single_axis, file=path, compress=FALSE, version=3)
 load(path, e)
 stopifnot(identical(e$named, named), identical(e$rows_int, rows_int), identical(e$single_axis, single_axis))
+
+# R preserves element names on these metadata vectors when assigned with structure().
+# Keep the extent-vector names distinct from names on the dimnames list.
+cases <- new.env(parent=emptyenv())
+for (form in c("plain", "named")) {
+    carrier <- function(x) {
+        if (form == "named") names(x) <- paste0("field", seq_along(x))
+        x
+    }
+    add <- function(key, x) assign(paste(key, form, sep="_"), x, envir=cases)
+    sizes <- carrier(c(1L, 2L))
+    axes <- structure(list(carrier("r"), carrier(c("x", "y"))), names=carrier(c("rows", "cols")))
+    add("matrix", array(c(12, 15), dim=sizes, dimnames=axes))
+    add("extent", array(c("one","two"), dim=sizes))
+    add("logical", array(c(FALSE, TRUE), dim=sizes))
+    add("empty_grid", array(integer(), dim=carrier(c(0L, 3L))))
+    add("vector", structure(c(4L, 6L), names=carrier(c("left", "right"))))
+    add("factor", structure(c(2L, 1L), class=carrier(c("ordered", "factor")), levels=carrier(c("A", "B"))))
+    add("date", structure(4L, class=carrier("Date")))
+    add("instant", structure(0.5, class=carrier(c("POSIXct", "POSIXt")), tzone=carrier("UTC")))
+    for (kind in c("string","integer")) {
+        labels <- if (kind == "string") c("A","B") else c(9L,11L)
+        add(paste0("rows_",kind), structure(list(c(1L,2L)), names=carrier("v"),
+            row.names=carrier(labels), class=carrier("data.frame")))
+    }
+}
+for (form in c("plain", "named")) {
+    get_case <- function(key) cases[[paste(key,form,sep="_")]]
+    m <- get_case("matrix")
+    carriers <- list(dim(m), names(dimnames(m)), dimnames(m)[[1]], dimnames(m)[[2]],
+        names(get_case("vector")), levels(get_case("factor")), class(get_case("date")),
+        class(get_case("instant")), attr(get_case("instant"),"tzone"), names(get_case("rows_string")),
+        attr(get_case("rows_string"),"row.names"), attr(get_case("rows_integer"),"row.names"))
+    for (x in carriers) {
+        expected <- if (form == "named") paste0("field",seq_along(x)) else NULL
+        stopifnot(identical(names(x),expected))
+    }
+    stopifnot(identical(unname(names(dimnames(m))), c("rows","cols")))
+}
+row_forms <- list(zero_int=integer(), zero_str=character(), strings=c("A","B"), ints=c(9L,11L),
+                  automatic=c(NA_integer_,-2L), explicit=c(NA_integer_,2L))
+for (kind in names(row_forms)) for (form in c("absent","empty")) {
+    frame <- structure(list(), class="data.frame", row.names=row_forms[[kind]])
+    if (form == "empty") names(frame) <- character()
+    stopifnot(identical(is.null(names(frame)), form == "absent"),
+              identical(.row_names_info(frame,0L), row_forms[[kind]]))
+    assign(paste(kind, form, sep="_"), frame, envir=cases)
+}
+null_column <- structure(list(x=NULL), class="data.frame", row.names=integer())
+for (v in 2:3) {
+    fixture_path <- function(key, ext) file.path(out, paste0(key, "-v", v, ".", ext))
+    path <- fixture_path("carriers", "rda")
+    keys <- ls(cases)
+    save(list=keys, envir=cases, file=path, version=v, compress=FALSE)
+    check <- new.env()
+    stopifnot(identical(load(path, check), keys))
+    for (key in keys) stopifnot(identical(check[[key]], cases[[key]]))
+    for (key in c("matrix_named", "strings_absent", "null_column")) {
+        value <- if (key == "null_column") null_column else cases[[key]]
+        path <- fixture_path(key, "rds")
+        saveRDS(value, path, version=v, compress=FALSE)
+        stopifnot(identical(readRDS(path), value))
+    }
+    path <- fixture_path("null_column", "rda")
+    save(null_column, file=path, version=v, compress=FALSE)
+    load(path, check)
+    stopifnot(identical(check$null_column, null_column))
+}

@@ -42,6 +42,6 @@ public sealed class RDataException : Exception
     public RDataError Error { get; }
     /// <summary>Gets the decoded byte offset when available.</summary>
     public long? DecodedOffset { get; }
-    /// <summary>Gets the serialized type identifier when available.</summary>
+    /// <summary>Gets the serialized type identifier when available, including 254 for an invalid use of R NULL.</summary>
     public int? TypeIdentifier { get; }
 }
