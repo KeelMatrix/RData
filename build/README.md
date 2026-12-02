@@ -17,4 +17,6 @@ Checked and unchecked items both qualify when they describe a change. For exampl
 
 Use Markdown for release entries. HTML comments and fenced examples can remain in the file. The check ignores their contents and rejects other raw HTML. Inline formatting and links preserve visible version labels. The target must appear only once across release headings, including subheadings under Unreleased or another version. Unreleased may hold unrelated future work. Both the pre-tag command and the tag workflow require the package icon. The workflow also verifies that the tag points to the checkout.
 
-The CI workflow supports a manual run on a selected revision. Release tags run the same checks with additional tag, changelog and icon validation before the publishing job. To regenerate the original fixtures, see the [R fixture generator](../tests/KeelMatrix.RData.Tests/generate.R).
+Pushes to `main`, pull requests targeting `main` and manual runs start CI on Windows x64, Linux x64 and macOS arm64. Each runner validates the package and clean consumers, then generates fresh fixtures with R 4.6.2 and runs the full test project against them on .NET 10 and 11. See the [R fixture generator](../tests/KeelMatrix.RData.Tests/generate.R).
+
+Release tags run the package validator with additional tag, changelog and icon validation before the publishing job.
