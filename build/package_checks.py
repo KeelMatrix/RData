@@ -144,10 +144,13 @@ def inspect_archives(directory, props, sha, release=False):
                     and all(g.tag == namespace + "group" for g in groups),
                     "Unexpected dependency groups")
             for group in groups:
-                require(sorted((d.get("id", ""), d.get("version", "")) for d in group) ==
-                        [("KeelMatrix.Telemetry", "0.1.1"), ("SharpZipLib", "1.4.2")]
+                framework = group.get("targetFramework")
+                expected_deps = [("KeelMatrix.Telemetry", "0.1.1"), ("SharpZipLib", "1.4.2")]
+                if framework == ".NETStandard2.0":
+                    expected_deps.append(("System.Text.Json", "10.0.16"))
+                require(sorted((d.get("id", ""), d.get("version", "")) for d in group) == expected_deps
                         and all(d.tag == namespace + "dependency" for d in group),
-                        "Unexpected direct dependencies")
+                        f"Unexpected direct dependencies for {framework} in {ext}")
             relationships = ET.fromstring(z.read("_rels/.rels"))
             core_type = "http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties"
             require([r.get("Target") for r in relationships if r.get("Type") == core_type] == ["/" + core],

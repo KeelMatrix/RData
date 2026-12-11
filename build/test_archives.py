@@ -51,17 +51,29 @@ def archive_regressions(feed, props, sha):
             reject(ext, lambda entries: entries + [(asset, dict(entries)[asset])], "Duplicate archive entries")
             reject(ext, lambda entries: [(n, d.replace(b"nuget.psmdcp", b"example.psmdcp") if n == "_rels/.rels" else d)
                                          for n, d in entries], "core-properties relationship")
-            for repeat_group in (False, True):
-                def duplicate_dependency(entries):
+
+            def reject_dependency_edit(edit, reason):
+                def edit_manifest(entries):
                     for name, data in entries:
                         if name.endswith(".nuspec"):
                             root = ET.fromstring(data)
-                            deps = root.find("{*}metadata/{*}dependencies")
-                            parent = deps if repeat_group else deps[0]
-                            parent.append(deepcopy(parent[0]))
+                            edit(root.find("{*}metadata/{*}dependencies"))
                             data = ET.tostring(root)
                         yield name, data
-                reject(ext, duplicate_dependency, "dependency groups" if repeat_group else "direct dependencies")
+                reject(ext, edit_manifest, reason)
+
+            reject_dependency_edit(lambda groups: groups.append(deepcopy(groups[0])), "dependency groups")
+            reject_dependency_edit(lambda groups: groups[0].append(deepcopy(groups[0][0])), "direct dependencies")
+
+            standard = "{*}group[@targetFramework='.NETStandard2.0']"
+            modern = "{*}group[@targetFramework='net8.0']"
+            json_dep = standard + "/{*}dependency[@id='System.Text.Json']"
+            reject_dependency_edit(lambda groups: groups.find(standard).remove(groups.find(json_dep)),
+                                   "direct dependencies for .NETStandard2.0")
+            reject_dependency_edit(lambda groups: groups.find(json_dep).set("version", "10.0.12"),
+                                   "direct dependencies for .NETStandard2.0")
+            reject_dependency_edit(lambda groups: groups.find(modern).append(deepcopy(groups.find(json_dep))),
+                                   "direct dependencies for net8.0")
 
         for reason, marker in UNRELEASED_MARKERS.items():
             def marked_readme(entries):
