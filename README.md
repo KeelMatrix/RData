@@ -1,8 +1,16 @@
 # KeelMatrix.RData
 
+![Status: Unreleased](https://img.shields.io/badge/Status-Unreleased-yellow)
+
 Read supported RDS and RData datasets into typed .NET values without installing R. The reader preserves R missingness, factor codes, temporal storage and matrix layout for applications that receive existing R files.
 
-## Install
+> [!IMPORTANT]
+> This project is currently under active development and has not yet
+> been released. The NuGet package is not available at this time.
+> Installation instructions are provided in anticipation of the first
+> public release.
+
+## Installation (Coming Soon)
 
 ```sh
 dotnet add package KeelMatrix.RData --version 0.1.0

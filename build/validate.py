@@ -9,7 +9,7 @@ import sys
 from consumer import smoke
 from test_archives import archive_regressions
 from changelog import check_tag
-from package_checks import ROOT, PACKAGE, ignore_coverage, inspect_archives, output, project_metadata, require
+from package_checks import ROOT, PACKAGE, check_release_readme, ignore_coverage, inspect_archives, output, project_metadata, require
 
 
 def run(*command):
@@ -23,8 +23,8 @@ def main():
                                      "Checkboxes count only when the item contains visible note text beyond the marker "
                                      "and any HTML comments.")
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--release-tag", help="verify the finalized changelog, tag at HEAD and release package")
-    mode.add_argument("--pre-tag", help="verify the finalized changelog and release package before tagging")
+    mode.add_argument("--release-tag", help="verify the tag at HEAD, finalized changelog, root and packed READMEs, and release package")
+    mode.add_argument("--pre-tag", help="verify the finalized changelog, root and packed READMEs, and release package before tagging")
     mode.add_argument("--inspect-packages", type=Path)
     args = parser.parse_args()
     os.environ.update(KEELMATRIX_NO_TELEMETRY="1", DOTNET_CLI_TELEMETRY_OPTOUT="1")
@@ -36,6 +36,10 @@ def main():
     tag = args.release_tag if args.release_tag is not None else args.pre_tag
     if tag is not None:
         check_tag(tag, props["PackageVersion"], (ROOT / "CHANGELOG.md").read_text(encoding="utf-8-sig"))
+        readme = subprocess.check_output(["git", "show", f"{sha}:README.md"], cwd=ROOT)
+        check_release_readme(readme.decode("utf-8-sig"), "Committed README.md", require_install=True)
+        require(subprocess.run(["git", "diff", "--quiet", sha, "--", "README.md", "CHANGELOG.md"], cwd=ROOT).returncode == 0,
+                "Commit the finalized root README and changelog before release validation")
     if args.release_tag:
         require(output("git", "rev-list", "-n", "1", args.release_tag) == sha, "Release tag does not point to HEAD")
     ignore_coverage(ROOT)

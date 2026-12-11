@@ -10,6 +10,7 @@ from xml.etree import ElementTree as ET
 from zipfile import ZipFile
 
 from package_checks import PACKAGE, TFMS, inspect_archives
+from test_package_checks import UNRELEASED_MARKERS
 
 
 def archive_regressions(feed, props, sha):
@@ -20,7 +21,7 @@ def archive_regressions(feed, props, sha):
         for source in feed.iterdir():
             shutil.copyfile(source, directory / source.name)
 
-        def reject(ext, transform, reason):
+        def reject(ext, transform, reason, *, release=False):
             file = prefix + ext
             with ZipFile(feed / file) as source:
                 entries = [(name, source.read(name)) for name in source.namelist()]
@@ -30,7 +31,7 @@ def archive_regressions(feed, props, sha):
                     target.writestr(name, data)
             try:
                 with redirect_stdout(StringIO()):
-                    inspect_archives(directory, props, sha)
+                    inspect_archives(directory, props, sha, release=release)
             except ValueError as failure:
                 if reason not in str(failure):
                     raise AssertionError(f"Unexpected rejection: {failure}") from failure
@@ -62,6 +63,12 @@ def archive_regressions(feed, props, sha):
                         yield name, data
                 reject(ext, duplicate_dependency, "dependency groups" if repeat_group else "direct dependencies")
 
+        for reason, marker in UNRELEASED_MARKERS.items():
+            def marked_readme(entries):
+                for name, data in entries:
+                    yield name, marker.encode("utf-8") if name == "README.md" else data
+            reject(".nupkg", marked_readme, reason, release=True)
+
         paths = [f"lib/{tfm}/{PACKAGE}.pdb" for tfm in TFMS]
         for indices in ((1, 0), (0, 0), (1, 1)):
             def substitute_symbols(entries):
@@ -71,4 +78,4 @@ def archive_regressions(feed, props, sha):
                         data = original[paths[indices[paths.index(name)]]]
                     yield name, data
             reject(".snupkg", substitute_symbols, "Portable PDB does not match")
-    print("Archive controls passed for both package types and all three mismatched symbol pairs.", flush=True)
+    print("Archive controls passed for both package types, all three release README markers and all three mismatched symbol pairs.", flush=True)

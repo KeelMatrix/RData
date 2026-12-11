@@ -5,9 +5,9 @@ Validates the repository and its NuGet packages. See build/README.md for prerequ
 Release checks require document-level headings in the target entry. The first release needs a bullet with visible note text under Added.
 Checkboxes count only when the item contains visible note text beyond the marker and any HTML comments.
 .PARAMETER PreTag
-Verifies the finalized changelog and release package before tagging.
+Verifies the finalized changelog, committed root README, packed README and release package before tagging.
 .PARAMETER ReleaseTag
-Also verifies that the tag resolves to the current commit.
+Runs the same release checks and verifies that the tag resolves to the current commit.
 #>
 [CmdletBinding()]
 param([string]$ReleaseTag, [string]$PreTag, [string]$InspectPackages)

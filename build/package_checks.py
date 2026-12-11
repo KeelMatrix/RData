@@ -8,6 +8,8 @@ import subprocess
 import xml.etree.ElementTree as ET
 import zipfile
 
+from markdown_it import MarkdownIt
+
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = "KeelMatrix.RData"
 URL = "https://github.com/KeelMatrix/RData"
@@ -79,12 +81,30 @@ def ignore_coverage(root):
     require(set(probes) == result, "Missing ignore coverage: " + str(set(probes) - result))
 
 
+def check_release_readme(text, source, *, require_install=False):
+    # Ignore wrapping and Markdown quote prefixes when identifying the release notice.
+    prose = " ".join(re.sub(r"(?m)^ {0,3}>[ \t]?", "", text).casefold().split())
+    require("the nuget package is not available at this time." not in prose,
+            f"{source} contains the unreleased admonition")
+    require("img.shields.io/badge/status-unreleased-yellow" not in prose and "![status: unreleased]" not in prose,
+            f"{source} contains the unreleased badge")
+
+    tokens = MarkdownIt("commonmark").parse(text)
+    install = False
+    for index, token in enumerate(tokens):
+        if token.type == "heading_open":
+            heading = tokens[index + 1].content.strip()
+            require(heading.casefold() != "installation (coming soon)", f"{source} contains the coming-soon heading")
+            if token.level == 0 and token.tag == "h2" and heading == "Install":
+                install = True
+    require(not require_install or install, f"{source} needs the Install heading")
+
+
 def inspect_archives(directory, props, sha, release=False):
     version = props["PackageVersion"]
     prefix = PACKAGE + "." + version
     require({p.name for p in directory.iterdir()} == {prefix + ext for ext in (".nupkg", ".snupkg")}, "Unexpected archive set")
     icon = ROOT / "icon.png"
-    require(not release or icon.is_file(), "Release package requires icon.png")
     require(props["PackageIcon"] == ("icon.png" if icon.is_file() else ""), "Icon metadata differs from source")
     for ext in (".nupkg", ".snupkg"):
         path = directory / (prefix + ext)
@@ -135,6 +155,9 @@ def inspect_archives(directory, props, sha, release=False):
             require(ET.fromstring(z.read(core)).tag == "{http://schemas.openxmlformats.org/package/2006/metadata/core-properties}coreProperties",
                     "Invalid core-properties part")
             if ext == ".nupkg":
+                if release:
+                    check_release_readme(z.read("README.md").decode("utf-8-sig"), f"{path.name}/README.md")
+                    require(icon.is_file(), "Release package requires icon.png")
                 for name, source in docs.items():
                     require(z.read(name) == source.read_bytes(), f"Packed {name} differs")
                 if icon.is_file():

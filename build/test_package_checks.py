@@ -4,7 +4,16 @@ import subprocess
 import tempfile
 import unittest
 from changelog import check_tag
-from package_checks import PACKAGE, URL, ROOT, graph, ignore_coverage, unique_object
+from package_checks import PACKAGE, URL, ROOT, check_release_readme, graph, ignore_coverage, unique_object
+
+
+UNRELEASED_MARKERS = {
+    "admonition": ("> [!IMPORTANT]\n> This project is currently under active development and has not yet\n"
+                   "> been released. The NuGet package is not available at this time.\n"
+                   "> Installation instructions are provided in anticipation of the first\n> public release."),
+    "badge": "![Status: Unreleased](https://img.shields.io/badge/Status-Unreleased-yellow)",
+    "coming-soon heading": "## Installation (Coming Soon)",
+}
 
 
 class MetadataTests(unittest.TestCase):
@@ -46,6 +55,16 @@ class MetadataTests(unittest.TestCase):
                           ("v0.1.0-pre", notes), ("v0.1.0", notes.replace("Read vectors.", "TBD"))):
             with self.assertRaises(ValueError):
                 check_tag(tag, "0.1.0", text)
+
+    def test_finalized_root_readme(self):
+        final = "# RData\n\n> [!IMPORTANT]\n> Use supported files.\n\n## Install\n"
+        check_release_readme(final, "root", require_install=True)
+        for reason, marker in UNRELEASED_MARKERS.items():
+            with self.subTest(reason=reason), self.assertRaisesRegex(ValueError, reason):
+                check_release_readme(final + "\n" + marker, "root", require_install=True)
+        for missing in ("", "### Install", "> ## Install", "```md\n## Install\n```"):
+            with self.subTest(missing=missing), self.assertRaisesRegex(ValueError, "Install heading"):
+                check_release_readme(missing, "root", require_install=True)
 
     def test_first_release_notes(self):
         tag, version = "v0.1.0", "0.1.0"

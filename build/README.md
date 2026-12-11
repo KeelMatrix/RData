@@ -11,6 +11,10 @@ The script sets the telemetry opt-out, checks repository metadata, restores lock
 
 To check existing archives against the current checkout, run `pwsh ./build/Validate.ps1 -InspectPackages artifacts/packages`. The inspector checks every archive entry, direct dependency and framework-specific DLL/symbol pair. The full validator also runs controlled archive regressions and compiles nullable metadata access in clean consumers.
 
+Keep the status badge, development notice and `Installation (Coming Soon)` heading in the root README throughout first-release review. Ordinary builds and packs can run with those markers. The package embeds `src/KeelMatrix.RData/README.md`.
+
+After first-release review accepts the candidate, remove the badge and notice, restore `## Install` and check the installation command and affected links. Commit and push the README and dated changelog together. Independently verify the resulting commit and package, obtain green CI and obtain release authorization for that exact commit before tagging. If the first release is suspended or fails, check NuGet.org availability and restore the markers on `main` while the package is still unpublished.
+
 Before creating a release tag, run `pwsh ./build/Validate.ps1 -PreTag v0.1.0` with the intended tag. The first release requires a dated heading of the form `## [0.1.0] - YYYY-MM-DD`. Its only category is `### Added`, with at least one bullet containing visible note text for that release. Put headings at document level. A heading inside a list item or a block quote in the target entry fails validation. Bullets may contain nested details. To show a heading as an example, put it in a fenced code block alongside a real note.
 
 Checked and unchecked items both qualify when they describe a change. For example, `- [x] Reads RDS vectors.` supplies a note. A checkbox with only an HTML comment leaves the label empty.
@@ -19,4 +23,4 @@ Use Markdown for release entries. HTML comments and fenced examples can remain i
 
 Pushes to `main`, pull requests targeting `main` and manual runs start CI on Windows x64, Linux x64 and macOS arm64. Each runner validates the package and clean consumers, then generates fresh fixtures with R 4.6.2 and runs the full test project against them on .NET 10 and 11. See the [R fixture generator](../tests/KeelMatrix.RData.Tests/generate.R).
 
-Release tags run the package validator with additional tag, changelog and icon validation before the publishing job.
+Both release modes reject each unreleased marker in the committed root README and in the README inside the binary package. The tag workflow uploads the verified archives only after these checks pass. The publishing job uses those archives.

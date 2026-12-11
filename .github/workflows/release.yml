@@ -26,7 +26,7 @@ jobs:
           dotnet-version: |
             10.0.x
             11.0.100
-      - name: Validate tagged release
+      - name: Validate tagged release and packaged README
         shell: pwsh
         run: ./build/Validate.ps1 -ReleaseTag $env:GITHUB_REF_NAME
       - uses: actions/upload-artifact@v6
