@@ -1,16 +1,8 @@
 # KeelMatrix.RData
 
-![Status: Unreleased](https://img.shields.io/badge/Status-Unreleased-yellow)
-
 Read supported RDS and RData datasets into typed .NET values without installing R. The reader preserves R missingness, factor codes, temporal storage and matrix layout for applications that receive existing R files.
 
-> [!IMPORTANT]
-> This project is currently under active development and has not yet
-> been released. The NuGet package is not available at this time.
-> Installation instructions are provided in anticipation of the first
-> public release.
-
-## Installation (Coming Soon)
+## Install
 
 ```sh
 dotnet add package KeelMatrix.RData --version 0.1.0
@@ -33,7 +25,11 @@ For a reproducible example, the package guide includes an R expression that crea
 
 ## File compatibility
 
-Use `ReadRds` for one value or `ReadRData` for ordered workspace bindings. The reader accepts plain and gzip XDR versions 2 and 3 and the documented base vector, matrix, factor, temporal and frame profiles. Results expose owned, read-only values. Matrices can carry names on their dimension sizes and labels. Frames with zero columns retain their row labels whether R writes an empty names vector or omits it. Supported base R wrappers preserve the effective names of their vectors. Unsupported members fail the operation. Both synchronous APIs start at the current stream position and leave the stream open. A limit error names the option that stopped the read. Compare that ceiling with the expected input size or export a smaller dataset. The package guide defines the 0.1.0 profile, encoding rules, cancellation behavior, errors and configurable limits. [Supported data and limits](src/KeelMatrix.RData/README.md#supported-files-and-values)
+Use `ReadRds` for one value or `ReadRData` for ordered workspace bindings. The reader accepts plain and gzip XDR versions 2 and 3 and the documented base vector, matrix, factor, temporal and frame profiles. Results expose owned, read-only values. Matrices can carry names on their dimension sizes and labels. Frames with zero columns retain their row labels whether R writes an empty names vector or omits it. Supported base R wrappers preserve the effective names of their vectors. Unsupported members fail the operation.
+
+Both synchronous APIs start at the current stream position and leave the stream open. A limit error names the option that stopped the read. Compare that ceiling with the expected input size or export a smaller dataset.
+
+The package guide covers [supported files, values and encodings](src/KeelMatrix.RData/README.md#supported-files-and-values) and [stream behavior, cancellation, errors and limits](src/KeelMatrix.RData/README.md#stream-behavior-and-limits).
 
 ## Privacy and security
 

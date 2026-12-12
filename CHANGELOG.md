@@ -4,9 +4,13 @@ User-visible changes to KeelMatrix.RData are recorded here.
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-12
+
 ### Added
 
-- Initial 0.1.0 reader for data-only XDR v2/v3 RDS and RData streams, including gzip input.
-- Typed vectors, matrices, factors and temporal storage with R missing values and named metadata vectors. Data frames preserve row labels even with zero columns.
-- Per-read resource ceilings, typed format errors with record context and named limit diagnostics, and cancellation on synchronous streams.
-- The .NET Standard 2.0 package asset requires System.Text.Json 10.0.16 or later for telemetry.
+- Reads plain or gzip-compressed [RDS and RData files](src/KeelMatrix.RData/README.md#supported-files-and-values) (XDR versions 2 and 3) in .NET without an R runtime.
+- Returns typed vectors, column-major matrices and base data frames while preserving workspace order, names and row labels.
+- Distinguishes R `NA` from ordinary `NaN` and retains factor codes, levels and ordering.
+- Preserves the original numeric values of `Date` and `POSIXct` vectors and any `POSIXct` time zone.
+- Supports cancellation and [per-read limits](src/KeelMatrix.RData/README.md#stream-behavior-and-limits) while leaving the caller’s stream open.
+- Reports malformed data, unsupported objects and exceeded limits through `RDataException` without returning partial results.
